@@ -6,7 +6,7 @@
 <meta name="description" content="Nova, dein Assistent vom PC, auf der Brille: fragen, Antwort im Display.">
 <meta name="mrbd-web-app-capable" content="yes">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://ntfy.sh http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://ntfy.sh http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:">
 <link rel="icon" type="image/png" href="icon.png">
 <title>Nova</title>
 <link rel="stylesheet" href="nova.css">
@@ -21,9 +21,12 @@
     <input id="eingabe" name="frage" type="text" enterkeyhint="send" placeholder="Frag Nova …" aria-label="Frag Nova">
   </form>
   <div id="knoepfe">
+    <button type="button" id="sprechen">Sprechen</button>
+    <button type="button" id="foto">Foto</button>
     <button type="button" id="weiter" disabled>Weiter</button>
-    <button type="button" id="vorlesen" aria-pressed="true">Vorlesen: an</button>
+    <button type="button" id="vorlesen" aria-pressed="true">Ton: an</button>
   </div>
+  <video id="kamera" muted playsinline aria-hidden="true"></video>
 </main>
 <script type="module" src="nova.js"></script>
 </body>

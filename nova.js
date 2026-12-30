@@ -2,10 +2,12 @@
 // Die Brille wirft Fragen verschlüsselt in einen geheimen Briefkasten bei ntfy.sh, Nova am PC holt sie dort ab
 // und antwortet in einen zweiten. Der Schlüssel steht nur hinter # im Link (geht nie an einen Server).
 import { schluessel, seal, open } from "./krypto.js";
+import { sprachAufnahme, foto, grund } from "./aufnahme.js";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
-const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen");
+const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen"),
+  sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera");
 
 const params = new URLSearchParams(location.hash.slice(1));
 let token = params.get("k") || "";
@@ -82,11 +84,11 @@ async function senden(nachricht) {
 }
 
 /** Fragt Nova und wartet auf die Antwort (für Eingabe und Meta-AI-Werkzeug). */
-function frage(text) {
+function frage(nachricht) {
   return new Promise(async (resolve) => {
     let id;
     try {
-      id = await senden({ art: "frage", text });
+      id = await senden({ art: "frage", ...nachricht });
     } catch (e) {
       return resolve({ fehler: "Keine Internetverbindung zum Briefkasten." });
     }
@@ -101,14 +103,14 @@ function frage(text) {
   });
 }
 
-async function fragen(text) {
+async function fragen(text, extra = {}) {
   text = (text || "").trim();
-  if (!text) return;
-  frageEl.textContent = text;
+  if (!text && !extra.wav && !extra.bild) return;
+  frageEl.textContent = text || (extra.wav ? "(gesprochen …)" : "");
   zeigeAntwort("");
-  zustand("denkt", "Nova denkt …");
+  zustand("denkt", extra.bild ? "Nova schaut …" : "Nova denkt …");
   try { speechSynthesis.cancel(); } catch {}
-  const r = await frage(text);
+  const r = await frage({ text, ...extra });
   if (r.fehler) {
     zustand("fehler", "Fehler");
     zeigeAntwort(r.fehler);
@@ -134,10 +136,15 @@ async function nachricht(rohtext) {
   }
   const e = offen.get(m.id);
   if (!e) return;
+  if (m.typ === "gehoert") {
+    frageEl.textContent = m.text || "";
+    return;
+  }
   if (m.typ === "angekommen") {
     pcDa = true;
     clearTimeout(e.timer);
     e.timer = setTimeout(() => { offen.delete(m.id); e.resolve({ fehler: "Nova braucht zu lange. Schau am PC nach." }); }, 240000);
+    if (status.textContent === "sende …") status.textContent = "Nova denkt …";
     return;
   }
   clearTimeout(e.timer);
@@ -179,7 +186,7 @@ async function hallo() {
 
 // Steuerung: Neural Band / Touchpad bewegen den Fokus, Kneifen = Klick. Eingabefeld öffnet Metas Diktat.
 function vorlesenZeigen() {
-  vorlesenBtn.textContent = vorlesen ? "Vorlesen: an" : "Vorlesen: aus";
+  vorlesenBtn.textContent = vorlesen ? "Ton: an" : "Ton: aus";
   vorlesenBtn.setAttribute("aria-pressed", String(vorlesen));
 }
 vorlesenBtn.addEventListener("click", () => {
@@ -189,6 +196,56 @@ vorlesenBtn.addEventListener("click", () => {
   vorlesenZeigen();
 });
 weiterBtn.addEventListener("click", blaettern);
+
+// Sprechen: Aufnahme bis Stille (oder nochmal tippen), dann an Nova. Nur mit Entwicklermodus.
+let aufnahme = null;
+sprechenBtn.addEventListener("click", async () => {
+  if (aufnahme) { aufnahme.stopp(); return; }
+  try { speechSynthesis.cancel(); } catch {}
+  aufnahme = sprachAufnahme({ onPegel: (p) => (augen.style.opacity = String(0.55 + p * 0.45)) });
+  sprechenBtn.textContent = "Stopp";
+  sprechenBtn.classList.add("an");
+  zustand("hoert", "Ich höre zu … (Stille oder Stopp beendet)");
+  try {
+    const r = await aufnahme.fertig;
+    if (!r.gesprochen) { zustand("ruhig", "Nichts gehört. Nochmal?"); return; }
+    status.textContent = "sende …";
+    await fragen(eingabe.value, { wav: r.wav });
+    eingabe.value = "";
+  } catch (e) {
+    zustand("fehler", "Mikrofon");
+    zeigeAntwort(grund(e));
+  } finally {
+    aufnahme = null;
+    augen.style.opacity = "";
+    sprechenBtn.textContent = "Sprechen";
+    sprechenBtn.classList.remove("an");
+  }
+});
+
+// Foto: ein Bild mit der Brillen-Kamera, Nova sagt, was es sieht (Frage aus dem Feld, sonst „Was siehst du?“)
+let fotoLaeuft = false;
+fotoBtn.addEventListener("click", async () => {
+  if (fotoLaeuft) return;
+  fotoLaeuft = true;
+  fotoBtn.classList.add("an");
+  zustand("denkt", "Foto …");
+  try {
+    const bild = await foto(video);
+    const t = eingabe.value || "Was siehst du?";
+    eingabe.value = "";
+    await fragen(t, { bild });
+  } catch (e) {
+    zustand("fehler", "Kamera");
+    zeigeAntwort(grund(e));
+  } finally {
+    fotoLaeuft = false;
+    fotoBtn.classList.remove("an");
+  }
+});
+// Seite weg → Aufnahme sofort beenden
+document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" && aufnahme) aufnahme.stopp(); });
+addEventListener("pagehide", () => aufnahme?.stopp());
 vorlesenZeigen();
 
 function abschicken() {

@@ -23,7 +23,10 @@ html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overfl
 #form { width: 100%; flex: none; }
 #eingabe { width: 100%; font: inherit; font-size: 24px; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 16px; padding: 10px 16px; outline: none; }
 #eingabe::placeholder { color: #8aa3b2; }
-#knoepfe { display: flex; gap: 14px; width: 100%; flex: none; }
-button { flex: 1; font: inherit; font-size: 20px; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
+#knoepfe { display: flex; gap: 10px; width: 100%; flex: none; }
+button { flex: 1; font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
 button:disabled { color: #6f8794; border-color: #23394a; }
 #eingabe:focus, button:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; }
+button.an { border-color: #ff6b84; color: #ffd0d8; }
+#kamera { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+#augen.hoert i { background: #ff8fa3; animation: none; }
