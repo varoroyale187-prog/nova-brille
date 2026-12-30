@@ -10,7 +10,7 @@ Nova am PC muss laufen und Internet haben. Die Brille braucht Internet über dei
 ## 2. Brillen-Link holen
 In Nova: **Einstellungen → Brille (Meta Ray-Ban Display) → „Brillen-Link kopieren“**.
 
-Der Link sieht so aus: `https://luigiletsplay.github.io/nova-brille/#k=…`
+Der Link sieht so aus: `https://varoroyale187-prog.github.io/nova-brille/#k=…`
 Alles hinter `#k=` ist dein Schlüssel. Gib den Link niemandem. Wenn er doch mal weg ist: „Neuen Link machen“, dann geht der alte sofort nicht mehr.
 
 Am einfachsten schickst du dir den Link selbst aufs Handy (z. B. per WhatsApp an dich selbst oder Discord).
@@ -22,7 +22,7 @@ Sonst:
 1. Meta-AI-App und Brille auf den neuesten Stand bringen.
 2. Auf **wearables.developer.meta.com** ein Entwicklerkonto anlegen und die Identität bestätigen (Ausweis + Live-Selfie, das verlangt Meta seit 9.12.2026).
 3. Dort unter **Members** dein eigenes Meta-Konto als Testkonto eintragen: E-Mail eingeben, **Get link**, Einladung mit diesem Konto annehmen.
-4. Meta-AI-App → **Einstellungen** → **App Info** → **fünfmal auf die App-Version tippen** → Schalter **Developer Mode** einschalten → **Enable**.
+4. Meta-AI-App → **Einstellungen** → **App Info (deutsch: „App-Informationen“)** → **fünfmal auf die App-Version tippen** → Schalter **Developer Mode** einschalten → **Enable**.
 5. Meta-AI-App einmal ganz schließen und wieder öffnen.
 
 ## 4. Nova als App hinzufügen
