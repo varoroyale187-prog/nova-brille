@@ -26,23 +26,29 @@ Sonst:
 5. Meta-AI-App einmal ganz schließen und wieder öffnen.
 
 ## 4. Nova als App hinzufügen
-Meta-AI-App → **Geräte** → Display-Brille → **Einstellungen** → **App connections** → **Web apps** → **Add a web app**
-- Name: `Nova`
-- Adresse: den Brillen-Link aus Schritt 2 einfügen (ganz, mit `#k=…`)
+In der Meta-AI-App auf dem Handy (Stand Metas Hilfeseite, 30.12.2026):
+1. Oben links **Menü** (☰)
+2. **Geräteeinstellungen**
+3. **Apps** → **Verwalten**
+4. Ganz unten **Verknüpfung hinzufügen** (englisch „Add a shortcut“)
+5. Den Brillen-Link aus Schritt 2 einfügen (ganz, mit `#k=…`) und den Schritten folgen
 
-Danach ist Nova in der App-Liste auf der Brille.
+Danach liegt Nova im App-Raster auf der Brille. Die Brille braucht Version 131 oder neuer.
 
 ## Benutzen
 - Nova öffnen. Oben steht „Nova ist da“, wenn der PC erreichbar ist (sonst „Nova am PC ist aus“).
 - Das Feld **Frag Nova …** ist ausgewählt: kneifen (Neural Band) oder aufs Touchpad tippen → Metas Eingabe geht auf → diktieren → absenden.
 - Während Nova arbeitet, schauen die Augen nach oben und unten. Dann kommt die Antwort.
+- **Sprechen** (ab 0.67.2, nur mit Entwicklermodus): antippen, Frage sagen. Nach kurzer Stille oder mit „Stopp“ geht sie an Nova. Oben steht dann, was Nova verstanden hat.
+- **Foto** (ab 0.67.2, nur mit Entwicklermodus): macht ein Bild mit der Brillen-Kamera, Nova sagt, was zu sehen ist. Steht vorher etwas im Feld, ist das die Frage zum Bild. Braucht in Nova den kostenlosen Google-Schlüssel (Einstellungen → Freie KIs).
 - **Weiter (1/3)**: lange Antworten seitenweise lesen.
-- **Vorlesen: an/aus**: ob die Brille die Antwort vorliest.
+- **Ton: an/aus**: ob die Brille die Antwort vorliest.
 - Wenn Meta dir Sprachsteuerung für Web-Apps freischaltet (WebMCP, ist bei Meta standardmäßig aus): „Hey Meta, frag Nova, …“, solange Nova vorne offen ist.
 
 ## Grenzen (heute)
 - Nova läuft nur, solange die App auf der Brille offen ist. „Hey Nova“ als Weckwort geht auf der Brille nicht, „Hey Meta“ lässt sich nicht ersetzen.
-- Direkt ins Brillen-Mikrofon sprechen und die Kamera nutzen geht nur mit Entwicklermodus. Kommt als zweiter Schritt.
+- Sprechen und Foto gehen nur mit Metas Entwicklermodus (geprüftes Entwicklerkonto + dein Meta-Konto als Testkonto „Connected“). Ohne ihn steht im Display, dass Meta es nicht freigibt.
+- Foto und Tonaufnahme gehen verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
 - Vorlesen nutzt die Stimme der Brille. Ob sie Deutsch gut kann, ist noch nicht getestet.
 - Antworten sind kurz gehalten (höchstens etwa 1500 Zeichen).
 
