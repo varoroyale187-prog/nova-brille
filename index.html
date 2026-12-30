@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Nova, dein Assistent vom PC, auf der Brille: fragen, Antwort im Display.">
+<meta name="mrbd-web-app-capable" content="yes">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://ntfy.sh http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'">
+<link rel="icon" type="image/png" href="icon.png">
+<title>Nova</title>
+<link rel="stylesheet" href="nova.css">
+</head>
+<body>
+<main id="app">
+  <div id="augen" class="ruhig" aria-hidden="true"><i></i><i></i></div>
+  <p id="status" role="status">verbinde …</p>
+  <p id="frage"></p>
+  <div id="antwort" aria-live="polite"></div>
+  <form id="form" autocomplete="off">
+    <input id="eingabe" name="frage" type="text" enterkeyhint="send" placeholder="Frag Nova …" aria-label="Frag Nova">
+  </form>
+  <div id="knoepfe">
+    <button type="button" id="weiter" disabled>Weiter</button>
+    <button type="button" id="vorlesen" aria-pressed="true">Vorlesen: an</button>
+  </div>
+</main>
+<script type="module" src="nova.js"></script>
+</body>
+</html>
