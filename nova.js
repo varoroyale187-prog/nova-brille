@@ -175,7 +175,7 @@ async function netzGrund() {
     const t = setTimeout(() => ab.abort(), 6000);
     try { return (await fetch(url, { cache: "no-store", signal: ab.signal })).ok; } catch { return false; } finally { clearTimeout(t); }
   };
-  const [internet, dienst] = await Promise.all([holen(`icon.png?t=${Date.now()}`), leitung.erreichbar()]);
+  const [internet, dienst] = await Promise.all([holen(`augen-96.png?t=${Date.now()}`), leitung.erreichbar()]);
   if (!internet && !dienst) return "Die Brille hat gerade kein Internet.";
   if (!dienst) return "Internet geht, aber der Dienst für die Leitung zum PC (ppng.io) ist von hier nicht erreichbar.";
   return "Die Leitung zum PC hakt gerade. Gleich nochmal versuchen.";
