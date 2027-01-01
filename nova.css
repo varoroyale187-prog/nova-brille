@@ -1,4 +1,13 @@
-/* Brillen-Display (600×600, additiv): Schwarz ist durchsichtig, helle Farben leuchten. */
+/* Brillen-Display (600×600, additiv): Schwarz ist durchsichtig, helle Farben leuchten.
+   Dunkles Grau wirkt dort wie getöntes Glas. Farben, Rundungen und Abstände folgen Metas „UI Toolkit for Meta
+   Ray-Ban Display“ (© Meta Platforms, Apache License 2.0, github.com/meta/meta-ray-ban-display-ui-toolkit-web). */
+:root {
+  --text: #fff; --text2: #cfd3d9; --text3: #aaafb9;
+  /* Glas: Verlauf von hell (oben links, als fiele Licht darauf) nach dunkel, dazu eine feine helle Kante */
+  --glas: linear-gradient(155deg, #474d57 0%, #30333a 42%, #1e1e21 100%) padding-box, linear-gradient(155deg, #ffffff80 0%, #ffffff1f 40%, #ffffff0d 65%, #ffffff33 100%) border-box;
+  --glas-hell: linear-gradient(155deg, #8d929d 0%, #474d57 45%, #30333a 100%) padding-box, linear-gradient(155deg, #fff 0%, #ffffff66 45%, #ffffffb3 100%) border-box;
+  --glas-tief: linear-gradient(155deg, #30333a 0%, #1e1e21 55%, #111113 100%) padding-box, linear-gradient(155deg, #ffffff4d 0%, #ffffff14 50%, #ffffff26 100%) border-box;
+}
 * { box-sizing: border-box; margin: 0; }
 html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overflow: hidden;
   font: 500 26px/1.3 system-ui, "Segoe UI", Roboto, sans-serif; }
@@ -37,43 +46,73 @@ body[data-modus="frei"] #augen.denkt i { height: 50px; border-radius: 24px; }
 body[data-modus="frei"] #augen.weg i, body[data-modus="frei"] #augen.schlaeft i { height: 16px; border-radius: 8px; }
 body[data-modus="frei"] #augen.ruhig.lauscht i { height: 160px; }
 body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { display: none; }
-#untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 18px; font-size: 22px; line-height: 1.3; color: #a9bccd; text-align: center; overflow-wrap: anywhere; }
-#untertitel.leise { color: #7f97a6; font-size: 20px; }
+#untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 18px; font-size: 23px; line-height: 1.3; color: var(--text2); text-align: center; overflow-wrap: anywhere; }
+#untertitel.leise { color: var(--text3); font-size: 21px; }
+/* Novas Meldung als Glas-Karte */
+#karte { flex: none; display: flex; align-items: center; gap: 16px; width: 100%; max-width: 500px; margin-top: 18px; padding: 14px 22px 14px 14px; border: 2px solid transparent; border-radius: 48px; background: var(--glas); box-shadow: inset 0 0 14px 1px #ffffff1f; animation: kommt .5s cubic-bezier(.2,.8,.3,1); }
+#karte[hidden] { display: none; }
+#ktext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#ktext b, #ktext small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ktext b { font-size: 25px; font-weight: 600; line-height: 1.25; color: var(--text); }
+#ktext small { font-size: 19px; line-height: 1.3; color: var(--text2); }
+#kwie { flex: none; padding: 8px 18px; border: 2px solid transparent; border-radius: 999px; background: var(--glas-hell); font-size: 19px; font-weight: 600; color: var(--text); }
+.bild { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; font-size: 25px; font-weight: 600; color: #fff; background: #41454e; box-shadow: inset 0 0 0 2px #ffffff4d, inset 0 8px 14px -6px #ffffff66; }
+.f0 { background: linear-gradient(160deg, #6f8aff, #3c4a8c); } .f1 { background: linear-gradient(160deg, #b272fe, #5d3a87); }
+.f2 { background: linear-gradient(160deg, #f351c0, #822a67); } .f3 { background: linear-gradient(160deg, #eb6e00, #7d3b00); }
+.f4 { background: linear-gradient(160deg, #26a756, #13562c); } .f5 { background: linear-gradient(160deg, #089dd0, #04526d); }
+.f6 { background: linear-gradient(160deg, #c58600, #674600); } .f7 { background: linear-gradient(160deg, #ff5668, #862d37); }
+@keyframes kommt { from { opacity: 0; transform: translateY(18px) scale(.97); } }
 #leiste { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 14px; opacity: 0; }
 #leiste:focus-within { opacity: 1; }
-#leiste button { flex: none; width: auto; padding: 6px 26px; }
 #leiste button[hidden] { display: none; }
 #augenknopf:focus { outline: none; }
 
 /* Tasten-Ansicht */
 body[data-modus="tasten"] :is(#untertitel, #leiste) { display: none; }
 body[data-modus="tasten"] #augenknopf { pointer-events: none; }
-#status { font-size: 20px; color: #7fe8ff; min-height: 26px; flex: none; }
-#frage { font-size: 20px; color: #a9bccd; max-height: 52px; overflow: hidden; text-align: center; flex: none; }
+#status { font-size: 20px; color: var(--text2); min-height: 26px; flex: none; }
+#frage { font-size: 21px; color: var(--text3); max-height: 52px; overflow: hidden; text-align: center; flex: none; }
 #antwort { flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; font-size: 28px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 #form { width: 100%; flex: none; }
-#eingabe { width: 100%; font: inherit; font-size: 24px; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 16px; padding: 10px 16px; outline: none; }
-#eingabe::placeholder { color: #8aa3b2; }
+#eingabe { width: 100%; font: inherit; font-size: 24px; color: var(--text); background: var(--glas-tief); border: 2px solid transparent; border-radius: 999px; padding: 13px 26px; outline: none; }
+#eingabe::placeholder { color: var(--text3); }
 #knoepfe { display: flex; gap: 10px; width: 100%; flex: none; }
-#knoepfe button, #leiste button { font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
+#knoepfe button, #leiste button { font: inherit; font-size: 20px; font-weight: 600; white-space: nowrap; color: var(--text); background: var(--glas); border: 2px solid transparent; border-radius: 999px; padding: 12px 10px; }
 #knoepfe button { flex: 1; }
-#knoepfe button:disabled { color: #6f8794; border-color: #23394a; }
-#eingabe:focus, #knoepfe button:focus, #leiste button:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; outline: none; }
-#knoepfe button.an { border-color: #ff6b84; color: #ffd0d8; }
+#leiste button { flex: none; padding: 12px 34px; }
+#knoepfe button:disabled { color: #8d929d; background: var(--glas-tief); }
+#knoepfe button:focus, #leiste button:focus { background: var(--glas-hell); box-shadow: inset 0 0 12px 2px #ffffff40, 0 0 18px #ffffff26; outline: none; }
+#eingabe:focus { background: var(--glas); box-shadow: 0 0 0 2px #ffffffb3; outline: none; }
+#knoepfe button.an { color: #fff; background: linear-gradient(155deg, #ff5668, #862d37) padding-box, linear-gradient(155deg, #fff, #ffffff40) border-box; }
 /* Discord-Ansicht: ein Kanal füllt das Display, die neueste Nachricht steht unten */
 #discord { display: none; flex: 1 1 0; min-height: 0; width: 100%; flex-direction: column; gap: 8px; }
 body[data-modus="discord"] #discord { display: flex; }
 body[data-modus="discord"] :is(#augenfeld, #untertitel, #leiste, #status, #frage, #antwort, #form, #knoepfe) { display: none; }
-body[data-modus="discord"] #app { padding: 26px 34px 20px; align-items: stretch; }
-#dkopf { flex: none; font-size: 20px; color: #7fe8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 2px solid #23394a; padding-bottom: 6px; }
-#dliste { flex: 1 1 0; min-height: 0; overflow: hidden; outline: none; display: flex; flex-direction: column; gap: 12px; }
-#dliste .dn { flex: none; }
-#dliste .dw { font-size: 20px; font-weight: 700; color: #9fd8ff; }
-#dliste .dz { font-size: 16px; color: #7f97a6; margin-left: 10px; }
-#dliste p { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
-#dliste .leer { color: #a9bccd; font-size: 22px; text-align: center; margin: auto; }
-#dfuss { flex: none; font-size: 15px; color: #6f8794; text-align: center; }
+body[data-modus="discord"] #app { padding: 20px 24px 0; align-items: stretch; gap: 0; }
+body:not([data-modus="frei"]) #karte { display: none; }
+#dkopfzeile { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 24px 10px 10px; border: 2px solid transparent; border-radius: 48px; background: var(--glas); box-shadow: inset 0 0 14px 1px #ffffff1a; }
+#dsymbol { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 28px; font-weight: 600; color: #fff; background: linear-gradient(160deg, #6f8aff, #3c4a8c); box-shadow: inset 0 0 0 2px #ffffff4d, inset 0 8px 14px -6px #ffffff80; }
+#dtitel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#dkopf, #dserver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dkopf { font-size: 25px; font-weight: 600; line-height: 1.25; color: var(--text); }
+#dserver { font-size: 18px; line-height: 1.3; color: var(--text2); }
+#dserver:empty { display: none; }
+#dpunkte { flex: none; display: flex; gap: 8px; }
+#dpunkte i { width: 9px; height: 9px; border-radius: 5px; background: #ffffff4d; transition: width .2s; }
+#dpunkte i.an { width: 24px; background: #fff; }
+/* Oben und unten läuft die Liste weich aus, statt hart abzuschneiden */
+#dliste { flex: 1 1 0; min-height: 0; overflow: hidden; outline: none; display: flex; flex-direction: column; gap: 14px; padding: 20px 2px 30px; -webkit-mask-image: linear-gradient(#0000, #000 22px calc(100% - 34px), #0000); mask-image: linear-gradient(#0000, #000 22px calc(100% - 34px), #0000); }
+#dliste.neu .dg { animation: kommt .35s cubic-bezier(.2,.8,.3,1) both; }
+#dliste .dg { flex: none; display: flex; align-items: flex-end; gap: 12px; }
+#dliste .bild { width: 46px; height: 46px; font-size: 21px; }
+#dliste .db { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+#dliste .dk { padding-left: 16px; font-size: 18px; line-height: 1.2; color: var(--text2); }
+#dliste .dw { font-weight: 600; color: var(--text); }
+#dliste .dz { margin-left: 10px; color: var(--text3); }
+#dliste .dn { max-width: 100%; padding: 11px 20px 12px; border: 2px solid transparent; border-radius: 26px; background: var(--glas); font-size: 24px; line-height: 1.28; color: var(--text); overflow-wrap: anywhere; }
+#dliste .dn:last-child { border-bottom-left-radius: 9px; }
+#dliste .leer { margin: auto; max-width: 440px; padding: 22px 30px; border: 2px solid transparent; border-radius: 32px; background: var(--glas); color: var(--text2); font-size: 22px; text-align: center; }
 
 #kamera { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 

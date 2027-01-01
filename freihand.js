@@ -57,8 +57,10 @@ export function auf16k(samples, rate) {
  * Ende = kurze Stille). `taub = true` überhört alles (während Nova denkt oder spricht).
  */
 export class Ohr {
-  constructor({ onSatz, onSpricht = () => {}, stilleMs = 900, maxMs = 15000, minMs = 300 } = {}) {
-    Object.assign(this, { onSatz, onSpricht, stilleMs, maxMs, minMs });
+  // onAnfang(vorlauf, rate), onStueck(block, rate), onEnde(gueltig): derselbe Satz laufend, während er spricht
+  // (für den direkten Weg zu Google: Die Antwort kann schon entstehen, bevor der Satz fertig verpackt wäre).
+  constructor({ onSatz, onSpricht = () => {}, onAnfang = () => {}, onStueck = () => {}, onEnde = () => {}, stilleMs = 900, maxMs = 15000, minMs = 300 } = {}) {
+    Object.assign(this, { onSatz, onSpricht, onAnfang, onStueck, onEnde, stilleMs, maxMs, minMs });
     this.taub = false;
     this.ctx = null;
     this.stream = null;
@@ -92,7 +94,9 @@ export class Ohr {
       const fertig = teile, ms = gesprochen;
       spricht = false; teile = []; laut = 0; still = 0; gesprochen = 0;
       this.onSpricht(false);
-      if (ms < this.minMs || this.taub) return;
+      const gueltig = ms >= this.minMs && !this.taub;
+      this.onEnde(gueltig);
+      if (!gueltig) return;
       // Stille am Ende bis auf einen kleinen Rest abschneiden
       const weg = Math.max(0, Math.floor((this.stilleMs - 250) / blockMs));
       const behalten = fertig.slice(0, Math.max(1, fertig.length - weg));
@@ -104,7 +108,7 @@ export class Ohr {
     proc.onaudioprocess = (ev) => {
       const d = new Float32Array(ev.inputBuffer.getChannelData(0));
       if (this.taub) {
-        if (spricht) { spricht = false; this.onSpricht(false); }
+        if (spricht) { spricht = false; this.onSpricht(false); this.onEnde(false); }
         teile = []; vor = []; laut = 0;
         return;
       }
@@ -120,17 +124,22 @@ export class Ohr {
         if (laut >= 2) {
           spricht = true; teile = vor; vor = []; still = 0; gesprochen = laut * blockMs;
           this.onSpricht(true);
+          this.onAnfang(teile.slice(), rate);
         }
         return;
       }
       teile.push(d);
+      this.onStueck(d, rate);
       if (rms > schwelle * 0.6) { still = 0; gesprochen += blockMs; } else still += blockMs;
       if (still >= this.stilleMs || teile.length * blockMs >= this.maxMs) ende();
     };
     quelle.connect(proc);
     proc.connect(ctx.destination); // nötig, damit der Knoten läuft; er gibt nur Stille aus
     stream.getTracks().forEach((t) => t.addEventListener("ended", () => this.stopp()));
-    this._aus = () => { proc.onaudioprocess = null; proc.disconnect(); quelle.disconnect(); };
+    this._aus = () => {
+      proc.onaudioprocess = null; proc.disconnect(); quelle.disconnect();
+      if (spricht) { spricht = false; this.onEnde(false); }
+    };
   }
 
   stopp() {

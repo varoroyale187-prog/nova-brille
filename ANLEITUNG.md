@@ -1,11 +1,15 @@
 # Nova auf der Meta Ray-Ban Display
 
-So läuft es (ab 0.67.5): Du öffnest Nova auf der Brille und siehst nur seine Augen. Du sagst „Hey Nova, …“, die Brille schickt das Gesprochene verschlüsselt über das Internet an Nova auf deinem PC, und Nova antwortet mit seiner Stimme. Der Text steht dabei kurz klein unter den Augen.
+So läuft es (ab 0.67.7): Du öffnest Nova auf der Brille und siehst nur seine Augen. Du sagst „Hey Nova, …“ und Nova antwortet mit Stimme, der Text steht klein unter den Augen. Die Brille spricht dafür direkt mit Google Gemini. Dein PC muss für normale Fragen nicht laufen, die Brille braucht nur Internet über dein Handy.
 
-Nova am PC muss laufen und Internet haben. Die Brille braucht Internet über dein Handy.
+Den PC braucht Nova weiter für alles, was dort passiert oder liegt: Programme, Musik, Kalender, Notizen, Discord.
 
-## 1. Nova am PC aktualisieren (ab 0.67.5, für Discord 0.67.6)
-`Nova_0.67.6_PC.zip` installieren wie immer. Die Brille braucht mindestens 0.67.5 am PC: Ältere Versionen reden über einen Dienst (ntfy.sh), der Webseiten wie die Brillen-App seit dem 16.12.2026 aussperrt. Mit einer älteren Version steht im Display „Nova am PC antwortet nicht. Läuft dort Nova 0.67.5 oder neuer?“.
+## 1. Nova am PC aktualisieren (0.67.7)
+`Nova_0.67.7_PC.zip` installieren wie immer. Danach **einmal** Nova am PC laufen lassen und Nova auf der Brille öffnen: Dabei bekommt die Brille deinen Google-Schlüssel, deine Stimme und das, was Nova über dich weiß. Ab dann geht es auch mit ausgeschaltetem PC.
+
+Voraussetzung: In Nova unter **Einstellungen → Freie KIs** steht dein Google-Schlüssel (derselbe, den der Live-Modus am PC benutzt).
+
+Abschalten: **Einstellungen → Brille → „Schnelle Antworten auf der Brille“ → Aus**. Beim nächsten Kontakt löscht die Brille den Schlüssel, und alles läuft wieder über den PC.
 
 ## 2. Brillen-Link holen
 In Nova: **Einstellungen → Brille (Meta Ray-Ban Display) → „Brillen-Link kopieren“**.
@@ -81,14 +85,14 @@ Danach die Meta-AI-App ganz schließen und neu öffnen, die Brille neu starten.
 ## Grenzen (heute)
 - Nova hört nur, solange die App auf der Brille offen und vorne ist. Ein Weckwort bei geschlossener App geht nicht, dort gilt weiter nur „Hey Meta“.
 - Das Mikrofon geht nur mit Metas Entwicklermodus (geprüftes Entwicklerkonto + dein Meta-Konto als Testkonto „Connected“). Ohne ihn steht im Display, dass Meta es nicht freigibt; die Tasten-Ansicht mit Diktat geht trotzdem.
-- Solange die Augen offen sind, geht **jeder Satz, den das Mikrofon hört**, verschlüsselt an deinen PC. Dort macht Novas Spracherkennung Text daraus (derselbe Dienst wie am PC) und prüft, ob „Nova“ gemeint war. Ist Nova nicht gemeint, passiert nichts und nichts wird gespeichert. Wenn du das nicht willst: kneifen, Augen zu.
-- Wird um dich herum lange geredet, ohne dass Nova gemeint ist, schließt Nova nach 15 Sätzen in 5 Minuten von selbst die Augen (jeder Satz geht sonst an den PC, das kostet Akku und Datenvolumen). Einmal kneifen weckt ihn wieder.
+- Auf dem direkten Weg gilt „Was beim direkten Weg wohin geht“ ganz unten. Ist er abgeschaltet, gilt: Solange die Augen offen sind, geht **jeder Satz, den das Mikrofon hört**, verschlüsselt an deinen PC. Dort macht Novas Spracherkennung Text daraus (derselbe Dienst wie am PC) und prüft, ob „Nova“ gemeint war. Ist Nova nicht gemeint, passiert nichts und nichts wird gespeichert. Wenn du das nicht willst: kneifen, Augen zu.
+- Wird um dich herum lange geredet, ohne dass Nova gemeint ist, schließt Nova nach 15 Sätzen in 5 Minuten von selbst die Augen (jeder Satz geht sonst hinaus, das kostet Akku und Datenvolumen). Einmal kneifen weckt ihn wieder.
 - Die Leitung zwischen Brille und PC läuft über den kostenlosen Dienst ppng.io (ein „Piping Server“, gemacht für Übertragungen zwischen zwei Geräten). Er speichert nichts und sieht nur Verschlüsseltes, gibt aber keine Garantie, dass er immer erreichbar ist. Fällt er aus, steht im Display „Der Dienst für die Leitung zum PC (ppng.io) ist von hier nicht erreichbar“.
-- Nova antwortet nicht sofort: Satz zu Ende, hochladen, verstehen, antworten, Stimme zurückschicken. Rechne mit ein paar Sekunden.
-- Foto und Ton gehen verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
+- Aufträge an den PC dauern länger als normale Fragen: Die Brille fragt den PC, der erledigt es und meldet zurück. Rechne mit ein paar Sekunden.
+- Ohne den direkten Weg gehen Foto und Ton verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
 - Kommt Novas eigene Stimme nicht durch (zu lang oder Sprachdienst aus), liest die Brille mit ihrer eingebauten Stimme vor. Ob die Deutsch gut kann, ist noch nicht getestet.
 - Antworten sind kurz gehalten (höchstens etwa 1500 Zeichen).
-- Stand 1.1.2027: im Test-Browser mit Test-Mikrofon geprüft, und zwar über den echten Dienst ppng.io. Auf der echten Brille noch nicht.
+- Stand 1.1.2027: im Test-Browser mit Test-Mikrofon geprüft. Der direkte Weg lief dabei gegen einen nachgebauten Google-Dienst, nicht gegen den echten. Auf der echten Brille ist beides noch nicht geprüft.
 
 ## Wie es geschützt ist
 - Die Brillen-Seite liegt öffentlich im Netz, enthält aber keinen Schlüssel. Der Schlüssel steht nur hinter `#` in deinem Link; dieser Teil geht nie an einen Server.
@@ -97,3 +101,12 @@ Danach die Meta-AI-App ganz schließen und neu öffnen, die Brille neu starten.
 - Alte oder wiederholte Nachrichten ignoriert Nova und meldet sie der Wache. Bei Sicherheitssperre am PC antwortet Nova der Brille nicht.
 - Meta kennt den Link, weil du ihn in der Meta-AI-App einträgst. Wer ihn hat, kann Nova Fragen schicken.
 - Was die Brille fragt, darf Nova so erledigen, als würdest du es am PC sagen. Deshalb: Link wie ein Passwort behandeln.
+
+## Was beim direkten Weg wohin geht (ab 0.67.7)
+- Solange die Augen offen sind, geht jeder laut genug gesprochene Satz an Google, auch wenn Nova nicht gemeint war. Google erkennt daran, ob „Nova“ vorkam. Kneifen schaltet das Mikrofon aus.
+- Fotos gehen nur dann an Google, wenn du Nova etwas zu sehen gibst („was siehst du?“) oder auf „Foto“ tippst.
+- Mit einem kostenlosen Google-Schlüssel darf Google die Inhalte laut seinen Bedingungen zur Verbesserung seiner Dienste verwenden.
+- Der Schlüssel liegt auf der Brille im Speicher der App. Geht die Brille verloren: in Google AI Studio den Schlüssel löschen und in Nova „Neuen Link machen“.
+
+## Gestaltung
+Farben, Rundungen und Abstände folgen Metas „UI Toolkit for Meta Ray-Ban Display“ (© Meta Platforms, Apache License 2.0).

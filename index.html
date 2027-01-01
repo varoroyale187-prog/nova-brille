@@ -6,7 +6,7 @@
 <meta name="description" content="Nova, dein Assistent vom PC, auf der Brille: „Hey Nova“ sagen, Nova antwortet.">
 <meta name="mrbd-web-app-capable" content="yes">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ppng.io http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ppng.io wss://generativelanguage.googleapis.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Nova</title>
@@ -26,6 +26,12 @@
     </form>
   </div>
   <p id="untertitel" role="status" aria-live="polite"></p>
+  <!-- Nova meldet etwas („Max hat geschrieben“): wer, wo, und wie man es öffnet -->
+  <div id="karte" hidden>
+    <span id="kbild" class="bild" aria-hidden="true"></span>
+    <span id="ktext"><b id="kwer"></b><small id="kwo"></small></span>
+    <span id="kwie"></span>
+  </div>
 
   <!-- Tasten-Ansicht (nach unten, „Tasten“): tippen, diktieren, Foto -->
   <p id="status" role="status">verbinde …</p>
@@ -47,9 +53,12 @@
   </div>
   <!-- Discord-Ansicht: die letzten Nachrichten aus den Servern von Novas Bot -->
   <section id="discord" aria-label="Discord">
-    <p id="dkopf">Discord</p>
+    <header id="dkopfzeile">
+      <span id="dsymbol" aria-hidden="true">#</span>
+      <span id="dtitel"><b id="dkopf">Discord</b><small id="dserver"></small></span>
+      <span id="dpunkte" aria-hidden="true"></span>
+    </header>
     <div id="dliste" tabindex="0" aria-live="polite"></div>
-    <p id="dfuss">hoch/runter: blättern · links/rechts: Kanal · kneifen: neu laden</p>
   </section>
   <video id="kamera" muted playsinline aria-hidden="true"></video>
 </main>

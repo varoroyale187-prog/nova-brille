@@ -4,17 +4,22 @@
 //
 // Drei Ansichten: „frei“ (nur die Augen, das Mikrofon hört zu, „Hey Nova …“), „tasten“ (Eingabefeld, Knöpfe)
 // und „discord“ (die letzten Nachrichten aus den Servern von Novas Discord-Bot).
+//
+// Ab 0.67.7 der schnelle Weg: Hat der PC einmal den Google-Schlüssel herübergegeben, spricht die Brille direkt
+// mit Googles Gemini Live (direkt.js). Dann antwortet Nova in etwa einer Sekunde und auch, wenn der PC aus ist.
+// Der PC wird nur noch für das gebraucht, was am PC passiert (Werkzeug nova_auftrag).
 import { schluessel, seal, open } from "./krypto.js";
 import { sprachAufnahme, foto, grund } from "./aufnahme.js";
-import { Ohr, spiele, piep, ulawEncode, auf16k, b64 } from "./freihand.js";
+import { Ohr, spiele, piep, ulawEncode, auf16k, b64, unb64 } from "./freihand.js";
 import { Leitung, ROHR } from "./leitung.js";
+import { Direkt } from "./direkt.js";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), tastenknopf = $("tastenknopf");
 const status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
 const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen"),
   sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera"), diktatform = $("diktatform"), diktat = $("diktat");
-const discordknopf = $("discordknopf"), dkopf = $("dkopf"), dliste = $("dliste");
+const discordknopf = $("discordknopf"), dkopf = $("dkopf"), dserver = $("dserver"), dpunkte = $("dpunkte"), dliste = $("dliste"), karte = $("karte");
 
 const params = new URLSearchParams(location.hash.slice(1));
 let token = params.get("k") || "";
@@ -157,7 +162,12 @@ async function sagen(r) {
 function still() {
   try { wiedergabe?.stopp(); } catch {}
   try { speechSynthesis.cancel(); } catch {}
+  direkt.still();
 }
+
+// Ton geht im Browser erst nach einer Berührung: bei jedem Kneifen und Tastendruck gleich bereit machen,
+// damit Novas Stimme später ohne Verzögerung loslegen kann
+for (const art of ["pointerdown", "keydown", "click"]) addEventListener(art, () => { tonCtx(); }, { capture: true, passive: true });
 
 // ---------- Leitung zum PC ----------
 
@@ -231,6 +241,153 @@ function frage(nachricht) {
   });
 }
 
+// ---------- Direkt zu Google (schnell, auch ohne PC) ----------
+
+const DIREKT_MERK = "nova-direkt";
+// Nur für Tests: ein nachgebauter Google-Dienst auf diesem Rechner. Nie eine fremde Adresse (der Schlüssel ginge dorthin).
+const testGoogle = /^ws:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(params.get("g") || "") ? params.get("g") : "";
+const direkt = new Direkt({
+  ...(testGoogle ? { url: testGoogle } : {}),
+  tonCtx, pcDa: () => pcDa, onSpur: merke,
+  onGehoert: direktGehoert, onSagt: direktSagt, onSpricht: direktSpricht, onFertig: direktFertig, onWerkzeug: direktWerkzeug,
+});
+try { direkt.setze(JSON.parse(localStorage.getItem(DIREKT_MERK) || "null")); } catch {}
+
+/** Der PC gibt Schlüssel, Stimme und Gedächtnis herüber (oder sagt, dass der direkte Weg aus ist). */
+let direktGeholt = 0;
+async function direktHolen() {
+  // Das Gedächtnis höchstens alle zehn Minuten auffrischen
+  if (direkt.paket && Date.now() - direktGeholt < 600000) return;
+  if (offen.size || frei.denkt || frei.spricht) return;
+  direktGeholt = Date.now();
+  const r = await frage({ art: "direkt" });
+  if (!r.direkt) { direktGeholt = 0; return; }
+  if (r.direkt.aus || !r.direkt.key) return direktAus();
+  const p = { key: r.direkt.key, name: r.direkt.name || "", stimme: r.direkt.stimme || "", fakten: Array.isArray(r.direkt.fakten) ? r.direkt.fakten : [] };
+  const neu = !direkt.paket;
+  try { localStorage.setItem(DIREKT_MERK, JSON.stringify(p)); } catch {}
+  direkt.setze(p);
+  direktBereit();
+  if (neu) merke("Direkt eingerichtet");
+}
+
+/** Am PC abgeschaltet: Der Schlüssel verschwindet von der Brille. */
+function direktAus() {
+  if (!direkt.paket) return;
+  try { localStorage.removeItem(DIREKT_MERK); } catch {}
+  direkt.setze(null);
+  ohr.stilleMs = 900;
+  merke("Direkt abgeschaltet");
+}
+
+/** Verbindung zu Google offen halten, solange die App vorne ist (dann wartet die erste Frage nicht aufs Verbinden). */
+function direktBereit() {
+  direkt.halten = direkt.an && document.visibilityState === "visible";
+  if (!direkt.an) return;
+  // Direkt reicht eine kürzere Pause als Satzende (der Ton ist dann schon bei Google)
+  ohr.stilleMs = 650;
+  if (direkt.halten) direkt.verbinden();
+  else if (!direkt.zug) direkt.trennen();
+}
+
+/** Lange Antworten: unter den Augen läuft das Ende mit (dort ist nur Platz für ein paar Zeilen). */
+const schluss = (t) => (t.length > 170 ? "… " + t.slice(-165).replace(/^\S*\s/, "") : t);
+
+function direktGehoert(text, gemeint, fertig) {
+  if (!gemeint) return;
+  if (modus === "frei") hinweis(text, 0, true);
+  else if (modus === "tasten" && text) frageEl.textContent = text;
+  // Er hat ausgeredet und Nova gemeint: Ab jetzt hört das Mikrofon weg, bis Nova geantwortet hat
+  if (fertig && !frei.denkt && !frei.spricht) {
+    frei.denkt = true;
+    ohr.taub = true;
+    frei.gesendet = [];
+    zustand("denkt", "Nova denkt …");
+  }
+}
+
+function direktSagt(text) {
+  if (modus === "tasten") zeigeAntwort(text);
+  else if (modus === "frei") hinweis(schluss(text));
+}
+
+function direktSpricht(an) {
+  if (!an) return;
+  frei.denkt = false;
+  frei.spricht = true;
+  ohr.taub = true;
+  zustand("spricht", "Nova");
+}
+
+async function direktFertig(r) {
+  const ruhig = () => {
+    frei.denkt = false;
+    frei.spricht = false;
+    ohr.taub = false;
+  };
+  if (r.ignoriert || r.abgebrochen) {
+    // Nicht gemeint, oder er hat Nova mitten im Satz gestoppt
+    const zeigte = frei.denkt || frei.spricht;
+    ruhig();
+    if (zeigte) { zustand(ruhe(), modus === "tasten" ? "Nova" : undefined); if (modus === "frei") hinweis(r.antwort ? schluss(r.antwort) : "", 3000); }
+    return;
+  }
+  if (r.fehler) {
+    if (modus !== "frei") { ruhig(); zustand("fehler", "Fehler"); return zeigeAntwort(r.fehler); }
+    return freiAntwort({ fehler: r.fehler });
+  }
+  const text = r.antwort || "";
+  // Der Browser ließ keinen Ton zu: dann liest die Stimme der Brille vor
+  if (r.ohneTon && (modus !== "tasten" || vorlesen)) {
+    frei.spricht = true;
+    ohr.taub = true;
+    zustand("spricht", "Nova");
+    if (modus === "frei") hinweis(schluss(text));
+    await sprich(text);
+  }
+  // kurz warten, damit Nova sich nicht selbst hört
+  await new Promise((f) => setTimeout(f, 400));
+  ruhig();
+  frei.gesendet = [];
+  // Hat Nova etwas gefragt, gilt seine Antwort länger ohne „Nova“
+  frei.folgeBis = Date.now() + (/\?/.test(text.slice(-160)) ? 20000 : 10000);
+  if (modus === "tasten") { zustand("ruhig", "Nova"); zeigeAntwort(text); }
+  else if (modus === "frei") { zustand(ruhe()); hinweis(schluss(text), 6000); }
+  // Läuft der PC, merkt sich Nova dort, was auf der Brille geredet wurde
+  if (pcDa && pcKann.includes("direkt") && text) senden({ art: "merken", du: r.gehoert || "", nova: text }).catch(() => {});
+}
+
+/** Was das Modell nicht selbst kann: etwas am PC tun, ein Foto machen. → Text für das Modell */
+async function direktWerkzeug(name, args) {
+  if (name === "kamera_foto") {
+    try {
+      direkt.bild(await foto(video));
+      return "Das Foto ist da. Beschreibe kurz, was zu sehen ist, passend zu seiner Frage.";
+    } catch (e) {
+      return `Kein Foto: ${grund(e)} Sag ihm das.`;
+    }
+  }
+  if (name === "nova_auftrag") {
+    const auftrag = String(args?.auftrag || "").trim();
+    if (!auftrag) return "Kein Auftrag angegeben.";
+    if (!pcDa) return "Sein PC ist gerade aus oder Nova läuft dort nicht. Das geht nur, wenn der PC an ist. Sag ihm das ehrlich.";
+    const r = await frage({ text: auftrag });
+    if (r.discord) { discordZeigen(r.discord); return "Discord ist jetzt im Display offen. Sag nur kurz, dass es offen ist."; }
+    if (r.fehler) return `Am PC ging das nicht: ${r.fehler}`;
+    return r.antwort || "Erledigt.";
+  }
+  return "Dieses Werkzeug gibt es auf der Brille nicht.";
+}
+
+/** Eine getippte, diktierte oder aufgenommene Frage auf dem direkten Weg. → {antwort} | {fehler} */
+async function direktFragen(text, extra = {}) {
+  direkt.leise = modus === "tasten" && !vorlesen;
+  if (extra.bild) direkt.bild(extra.bild);
+  // Eine Aufnahme aus der Tasten-Ansicht: der Ton selbst geht zu Google (WAV ohne die 44 Bytes Kopf)
+  if (extra.wav && !text) return direkt.sprache(unb64(extra.wav).subarray(44));
+  return direkt.text(text || (extra.bild ? "Was siehst du auf dem Bild?" : ""));
+}
+
 /** Eine Frage aus der Tasten-Ansicht (oder von Meta AI): Antwort ins Display und vorlesen. */
 async function fragen(text, extra = {}) {
   text = (text || "").trim();
@@ -240,6 +397,11 @@ async function fragen(text, extra = {}) {
   zeigeAntwort("");
   zustand("denkt", extra.bild ? "Nova schaut …" : "Nova denkt …");
   still();
+  if (direkt.an && !antwortAnPc(text)) {
+    // Anzeige und Ton laufen über direktSagt / direktFertig mit
+    const d = await direktFragen(text, extra);
+    return d.fehler || d.antwort;
+  }
   const r = await frage({ text, ton: vorlesen, ...extra });
   if (r.fehler) {
     zustand("fehler", "Fehler");
@@ -272,10 +434,13 @@ async function nachricht(rohtext) {
     vorher = "";
     pcKann = Array.isArray(m.kann) ? m.kann : [];
     discordknopf.hidden = !pcKann.includes("discord");
+    // Der schnelle Weg: Schlüssel und Gedächtnis holen; am PC abgeschaltet → von der Brille löschen
+    if (pcKann.includes("direkt")) setTimeout(direktHolen, 0);
+    else if (m.direkt === false) direktAus();
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
     // Alter PC: Er würde mit gehörten Sätzen nichts anfangen können. Mikrofon aus lassen, Tasten gehen.
-    if (pcZuAlt() && modus === "frei" && sprechen !== "diktat") { verbindungsHinweis = false; zustand("schlaeft", "Nova ist da"); return schlafen(ALT_HINWEIS); }
+    if (pcZuAlt() && !direkt.an && modus === "frei" && sprechen !== "diktat") { verbindungsHinweis = false; zustand("schlaeft", "Nova ist da"); return schlafen(ALT_HINWEIS); }
     if (!offen.size && !frei.denkt && !frei.spricht) {
       zustand(ruhe(), "Nova ist da" + (m.pc ? ` (${m.pc})` : "") + " · tippen zum Fragen");
       if (verbindungsHinweis) { verbindungsHinweis = false; hinweis(frei.wach ? "" : sprechen === "diktat" ? DIKTAT_HINWEIS : START_HINWEIS, sprechen === "diktat" ? 8000 : 0); }
@@ -305,6 +470,7 @@ async function nachricht(rohtext) {
   offen.delete(m.id);
   e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" }
     : m.typ === "discord" ? { discord: m }
+    : m.typ === "direkt" ? { direkt: m }
     : { antwort: m.antwort || "(keine Antwort)", ton: m.ton, ton_art: m.ton_art });
 }
 
@@ -328,6 +494,8 @@ function verbinden() {
       if (steht) return;
       wegTimer = setTimeout(() => {
         if (offen.size || frei.denkt || frei.spricht) return;
+        // Mit dem direkten Weg braucht Nova die Leitung zum PC nur für PC-Sachen: kein Alarm
+        if (direkt.an) return;
         zustand("weg", "Verbindung weg, verbinde neu …");
         if (modus === "frei") { verbindungsHinweis = true; hinweis("Verbindung weg, verbinde neu …"); }
       }, 5000);
@@ -356,9 +524,11 @@ async function hallo(leise = false) {
   if (offen.size || frei.denkt || frei.spricht) return;
   clearTimeout(halloTimer);
   halloZeit = Date.now();
-  if (!leise) zustand(ruhe(), "suche Nova am PC …");
+  if (!leise) zustand(ruhe(), direkt.an ? "Nova" : "suche Nova am PC …");
   const weg = (text) => {
     pcDa = false;
+    // Mit dem direkten Weg antwortet Nova auch ohne PC: nur merken, nichts anzeigen
+    if (direkt.an) { if (!frei.denkt && !frei.spricht) zustand(ruhe(), "Nova (ohne PC)"); return; }
     zustand("weg", text);
     if (modus === "frei") { verbindungsHinweis = true; hinweis(text); }
   };
@@ -402,19 +572,49 @@ const ohr = new Ohr({
     if (an) frei.begonnen = Date.now();
     augen.classList.toggle("lauscht", an && frei.wach && !frei.denkt && !frei.spricht);
   },
+  // Der direkte Weg: Der Ton geht schon zu Google, während er noch spricht
+  onAnfang: (vorlauf, rate) => {
+    frei.direktSatz = false;
+    if (!frei.wach || frei.denkt || frei.spricht || !direkt.an) return;
+    // Nova hat eben gefragt „Soll ich Discord öffnen?“: Das „Ja“ darauf versteht der PC
+    if (Date.now() < meldungBis && pcDa) return;
+    if (zuViel()) return;
+    frei.zaehler++;
+    frei.direktSatz = true;
+    direkt.anfang(vorlauf, rate, Date.now() < frei.folgeBis);
+  },
+  onStueck: (block, rate) => { if (frei.direktSatz) direkt.stueck(block, rate); },
+  onEnde: (gueltig) => {
+    frei.direktWar = !!frei.direktSatz;
+    if (frei.direktSatz) direkt.ende(gueltig);
+    frei.direktSatz = false;
+  },
 });
 
+/** Wird um ihn herum viel geredet, ohne dass Nova gemeint ist, legt er sich schlafen
+ *  (jeder Satz geht sonst hinaus, das kostet Akku und Datenvolumen). true = schläft jetzt. */
+function zuViel() {
+  const jetzt = Date.now();
+  frei.gesendet = frei.gesendet.filter((t) => jetzt - t < 300000);
+  if (frei.gesendet.length >= 15) {
+    schlafen(AM_PC ? "Hier wird viel geredet. Klicken, dann höre ich wieder zu." : "Hier wird viel geredet. Kneifen, dann höre ich wieder zu.");
+    return true;
+  }
+  frei.gesendet.push(jetzt);
+  return false;
+}
+
 async function wachAuf() {
-  if (pcZuAlt()) { zustand("schlaeft"); return hinweis(ALT_HINWEIS); }
+  if (pcZuAlt() && !direkt.an) { zustand("schlaeft"); return hinweis(ALT_HINWEIS); }
   frei.soll = true;
   try {
     await ohr.start();
     // Inzwischen wieder ausgeschaltet (zweimal gekniffen) oder der PC hat sich als zu alt gemeldet
-    if (!frei.soll || pcZuAlt()) { ohr.stopp(); frei.wach = false; return; }
+    if (!frei.soll || (pcZuAlt() && !direkt.an)) { ohr.stopp(); frei.wach = false; return; }
     ohr.taub = frei.denkt || frei.spricht;
     frei.wach = true;
     diktatModus(false);
-    if (!frei.denkt && !frei.spricht) { zustand(pcDa || !verbindungsHinweis ? "ruhig" : "weg"); if (!verbindungsHinweis) hinweis(""); }
+    if (!frei.denkt && !frei.spricht) { zustand(pcDa || direkt.an || !verbindungsHinweis ? "ruhig" : "weg"); if (!verbindungsHinweis || direkt.an) hinweis(""); }
   } catch (e) {
     frei.wach = false;
     zustand("schlaeft");
@@ -444,9 +644,9 @@ function diktatModus(an, text) {
   try { an ? localStorage.setItem("nova-ohne-mikro", "1") : localStorage.removeItem("nova-ohne-mikro"); } catch {}
   if (modus !== "frei") return;
   if (an) {
-    if (!frei.denkt && !frei.spricht) zustand(pcDa || !verbindungsHinweis ? "ruhig" : "weg");
+    if (!frei.denkt && !frei.spricht) zustand(pcDa || direkt.an || !verbindungsHinweis ? "ruhig" : "weg");
     diktat.focus();
-    if (!verbindungsHinweis) hinweis(text ?? DIKTAT_HINWEIS, text ? 0 : 8000);
+    if (!verbindungsHinweis || direkt.an) hinweis(text ?? DIKTAT_HINWEIS, text ? 0 : 8000);
   } else if (war && document.activeElement === diktat) {
     augenknopf.focus();
   }
@@ -483,14 +683,12 @@ function schlafen(text = "") {
 
 /** Ein gehörter Satz: an den PC, der entscheidet, ob Nova gemeint ist. */
 async function satz(samples, rate) {
+  // Dieser Satz ging schon direkt zu Google
+  if (frei.direktWar) return;
   // Ist der PC nicht da, geht nichts raus
   if (!frei.wach || frei.denkt || frei.spricht || !k || !pcDa) return;
   const jetzt = Date.now();
-  // Wird um ihn herum viel geredet, ohne dass Nova gemeint ist, legt er sich schlafen
-  // (jeder Satz geht sonst über die Leitung zum PC, das kostet Akku und Datenvolumen).
-  frei.gesendet = frei.gesendet.filter((t) => jetzt - t < 300000);
-  if (frei.gesendet.length >= 15) return schlafen(AM_PC ? "Hier wird viel geredet. Klicken, dann höre ich wieder zu." : "Hier wird viel geredet. Kneifen, dann höre ich wieder zu.");
-  frei.gesendet.push(jetzt);
+  if (zuViel()) return;
   frei.zaehler++;
   for (const [id, t] of frei.weck) if (jetzt - t > 120000) frei.weck.delete(id);
   const id = neueId();
@@ -583,6 +781,11 @@ async function freiFragen(nachricht) {
   frei.denkt = true;
   ohr.taub = true;
   zustand("denkt");
+  if (direkt.an && !antwortAnPc(nachricht.text)) {
+    // Anzeige und Ton laufen über direktSagt / direktFertig mit
+    const d = await direktFragen(nachricht.text, nachricht);
+    return d.fehler || d.antwort;
+  }
   const r = await frage({ ton: true, ...nachricht });
   freiAntwort(r);
   return r.discord ? "Discord ist offen." : r.fehler || r.antwort;
@@ -606,7 +809,7 @@ function zuTasten() {
   document.body.dataset.modus = modus;
   augenknopf.tabIndex = -1;
   history.pushState({ modus: "tasten" }, "");
-  zustand(pcDa ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : "Nova am PC ist aus");
+  zustand(pcDa || direkt.an ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : direkt.an ? "Nova (ohne PC) · tippen zum Fragen" : "Nova am PC ist aus");
   zeilenEinpassen();
   seitenAnzeige();
   eingabe.focus();
@@ -630,11 +833,16 @@ function zuAugen() {
 // Was gerade gezeigt wird: die Kanäle vom PC, welcher davon, und wohin „zurück“ führt
 const dc = { kanaele: [], i: 0, zurueck: "frei", laedt: false };
 let meldungBis = 0, meldungTimer = null;
+// Solange wartet auch der PC auf die Antwort zu „Soll ich Discord öffnen?“ (dort 45 s)
+let pcFrageBis = 0;
+/** Ein kurzes „Ja“/„Nein“ auf diese Frage gehört zum PC, nicht zu Google (das kennt die Frage nicht). */
+const antwortAnPc = (text) => pcDa && Date.now() < pcFrageBis && /^\W*(ja|jo|jap|klar|gerne?|ok|okay|bitte|öffne|zeig|mach|nein|nö|nee|nicht|später)(?![a-zäöüß])/i.test(text || "") && text.trim().split(/\s+/).length <= 6;
 
 /** Nach Novas Frage „Soll ich Discord öffnen?“ heißt Kneifen auf die Augen „ja“ (auch wenn sonst das Diktat aufginge). */
 function meldungFenster(an) {
   clearTimeout(meldungTimer);
   meldungBis = an ? Date.now() + 25000 : 0;
+  if (!an) karte.hidden = true;
   if (modus !== "frei" || sprechen !== "diktat") return;
   diktatform.hidden = an;
   augenknopf.tabIndex = an ? 0 : -1;
@@ -650,6 +858,7 @@ async function meldung(m) {
   for (let i = 0; (frei.denkt || frei.spricht || offen.size) && i < 40; i++) await new Promise((f) => setTimeout(f, 500));
   if (frei.denkt || frei.spricht || document.hidden || modus === "discord") return;
   const text = m.text || "Auf Discord gibt es etwas Neues. Soll ich Discord öffnen?";
+  pcFrageBis = Date.now() + 40000;
   if (modus === "tasten") {
     frageEl.textContent = "Discord";
     zeigeAntwort(`${text}\n(„ja“ eintippen öffnet es)`);
@@ -659,15 +868,22 @@ async function meldung(m) {
   frei.spricht = true;
   ohr.taub = true;
   zustand("spricht");
-  hinweis(text);
+  // Die Karte zeigt, wer wo geschrieben hat („Max · #allgemein“)
+  const [wer, ...wo] = String(m.kurz || "Discord").split(" · ");
+  bildVon(wer, $("kbild"));
+  $("kwer").textContent = wer;
+  $("kwo").textContent = wo.join(" · ") || "Discord";
+  $("kwie").textContent = "Öffnen?";
+  karte.hidden = false;
+  hinweis("");
   await sagen({ antwort: text, ton: m.ton, ton_art: m.ton_art });
   await new Promise((f) => setTimeout(f, 400));
   frei.spricht = false;
   ohr.taub = false;
-  if (modus !== "frei") return;
+  if (modus !== "frei") { karte.hidden = true; return; }
   zustand(ruhe());
   const wie = AM_PC ? "klicken" : "kneifen";
-  hinweis(`${m.kurz || "Discord"}. ${frei.wach ? `„Ja“ sagen oder ${wie}` : wie[0].toUpperCase() + wie.slice(1)} öffnet Discord.`, 25000);
+  hinweis(frei.wach ? `„Ja“ sagen oder ${wie}` : `${wie[0].toUpperCase() + wie.slice(1)} zum Öffnen`, 25000, true);
   meldungFenster(true);
   meldungTimer = setTimeout(() => meldungFenster(false), 25000);
 }
@@ -676,6 +892,7 @@ async function meldung(m) {
 async function discordOeffnen(leise = false) {
   if (dc.laedt) return;
   meldungFenster(false);
+  pcFrageBis = 0;
   if (!pcKann.includes("discord")) {
     const t = pcDa ? "Discord ist am PC noch nicht verbunden (Nova 0.67.6 oder neuer, Einstellungen, Discord)." : PC_AUS;
     return modus === "frei" ? hinweis(t, 8000) : zeigeAntwort(t);
@@ -685,7 +902,7 @@ async function discordOeffnen(leise = false) {
   if (!leise) {
     if (modus === "frei") { zustand("denkt"); hinweis("Discord …", 0, true); }
     else if (modus === "tasten") zustand("denkt", "Discord …");
-    else dkopf.textContent = "Discord lädt …";
+    else discordKopf("Lädt …", dserver.textContent);
   }
   const r = await frage({ art: "discord" });
   dc.laedt = false;
@@ -694,7 +911,7 @@ async function discordOeffnen(leise = false) {
   const t = r.fehler || "Discord ließ sich nicht laden.";
   if (modus === "frei") { zustand(ruhe()); hinweis(t, 9000); }
   else if (modus === "tasten") { zustand("fehler", "Fehler"); zeigeAntwort(t); }
-  else { dkopf.textContent = "Discord"; dliste.replaceChildren(leer(t)); }
+  else { dc.kanaele = []; discordKopf("Discord"); dliste.replaceChildren(leer(t)); }
 }
 
 function leer(text) {
@@ -704,23 +921,62 @@ function leer(text) {
   return p;
 }
 
+/** Rundes Bild mit dem Anfangsbuchstaben; jede Person behält ihre Farbe, die ersten acht haben verschiedene. */
+const farben = new Map();
+function bildVon(name, el = document.createElement("span")) {
+  const n = String(name || "?").trim();
+  if (!farben.has(n)) {
+    let h = 0;
+    for (const c of n) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    const belegt = new Set(farben.values());
+    let f = h % 8;
+    for (let i = 0; i < 8 && belegt.has(f); i++) f = (f + 1) % 8;
+    farben.set(n, f);
+  }
+  el.className = `bild f${farben.get(n)}`;
+  el.textContent = ([...n].find((c) => /[\p{L}\p{N}]/u.test(c)) || "?").toUpperCase();
+  return el;
+}
+
+function discordKopf(titel, server = "") {
+  dkopf.textContent = titel;
+  dserver.textContent = server;
+  const n = dc.kanaele.length;
+  dpunkte.replaceChildren(...(n > 1 ? dc.kanaele.map((_, i) => {
+    const p = document.createElement("i");
+    if (i === dc.i) p.className = "an";
+    return p;
+  }) : []));
+}
+
 function discordMalen() {
   const kanal = dc.kanaele[dc.i];
   if (!kanal) {
-    dkopf.textContent = "Discord";
+    discordKopf("Discord");
     return dliste.replaceChildren(leer("Noch keine Nachrichten."));
   }
-  dkopf.textContent = `${kanal.server} · #${kanal.name}` + (dc.kanaele.length > 1 ? `  (${dc.i + 1}/${dc.kanaele.length})` : "");
+  discordKopf(kanal.name, kanal.server);
+  // Schreibt jemand mehrmals hintereinander, stehen die Nachrichten zusammen (ein Bild, ein Name)
+  const gruppen = [];
+  for (const n of kanal.nachrichten || []) {
+    const g = gruppen[gruppen.length - 1];
+    if (g && g[0].wer === n.wer) g.push(n); else gruppen.push([n]);
+  }
   // Was Leute auf Discord schreiben, kommt nur als Text ins Display (nie als HTML)
-  dliste.replaceChildren(...(kanal.nachrichten || []).map((n) => {
-    const d = document.createElement("div"), wer = document.createElement("span"), zeit = document.createElement("span"), text = document.createElement("p");
-    d.className = "dn";
-    wer.className = "dw";
-    wer.textContent = n.wer || "?";
-    zeit.className = "dz";
-    zeit.textContent = n.zeit || "";
-    text.textContent = n.text || "";
-    d.append(wer, zeit, text);
+  dliste.replaceChildren(...gruppen.map((g) => {
+    const d = document.createElement("div"), b = document.createElement("div"), k = document.createElement("p"),
+      wer = document.createElement("span"), zeit = document.createElement("span");
+    d.className = "dg"; b.className = "db"; k.className = "dk"; wer.className = "dw"; zeit.className = "dz";
+    wer.textContent = g[0].wer || "?";
+    zeit.textContent = g[g.length - 1].zeit || "";
+    k.append(wer, zeit);
+    b.append(k, ...g.map((n) => {
+      const t = document.createElement("p");
+      t.className = "dn";
+      t.textContent = n.text || "";
+      return t;
+    }));
+    d.append(bildVon(g[0].wer), b);
     return d;
   }));
   // Die neueste steht unten
@@ -756,7 +1012,7 @@ function discordZu() {
   if (dc.zurueck === "tasten") {
     modus = "tasten";
     document.body.dataset.modus = modus;
-    zustand(pcDa ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : "Nova am PC ist aus");
+    zustand(pcDa || direkt.an ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : direkt.an ? "Nova (ohne PC) · tippen zum Fragen" : "Nova am PC ist aus");
     zeilenEinpassen();
     seitenAnzeige();
     return eingabe.focus();
@@ -876,16 +1132,18 @@ document.addEventListener("visibilitychange", () => {
     aufnahme?.stopp();
     still();
     if (frei.wach) { ohr.stopp(); frei.wach = false; }
+    direktBereit();
     return;
   }
   if (!k) return;
+  direktBereit();
   hallo();
   if (modus === "frei" && frei.soll) wachAuf();
   else if (modus === "frei" && sprechen === "diktat") diktat.focus();
   // Wieder vorne und Discord ist offen: still auffrischen
   else if (modus === "discord") discordOeffnen(true);
 });
-addEventListener("pagehide", () => { aufnahme?.stopp(); ohr.stopp(); });
+addEventListener("pagehide", () => { aufnahme?.stopp(); ohr.stopp(); direkt.halten = false; direkt.trennen(); });
 
 // Meta AI darf Nova fragen, solange diese App vorne ist („Hey Meta, frag Nova …“)
 function werkzeugAnmelden() {
@@ -924,6 +1182,7 @@ function werkzeugAnmelden() {
     return;
   }
   k = await schluessel(token);
+  direktBereit();
   verbinden();
   werkzeugAnmelden();
   addEventListener("resize", () => { if (modus === "tasten") { zeilenEinpassen(); seitenAnzeige(); } });
@@ -932,9 +1191,11 @@ function werkzeugAnmelden() {
     spur: () => spur.slice(),
     zustand: () => ({
       pcDa, ich, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
-      discord: { kopf: dkopf.textContent, zahl: dliste.children.length, letzte: dliste.lastElementChild?.textContent || "", knopf: !discordknopf.hidden,
+      karte: karte.hidden ? "" : karte.textContent.replace(/\s+/g, " ").trim(),
+      discord: { kopf: `${dserver.textContent} · #${dkopf.textContent}`, zahl: dliste.querySelectorAll(".dn").length, letzte: [...dliste.querySelectorAll(".dn")].pop()?.textContent || "", knopf: !discordknopf.hidden,
         scroll: Math.round(dliste.scrollTop), ueber: Math.round(dliste.scrollHeight - dliste.clientHeight) },
       untertitel: untertitel.textContent, wach: frei.wach, denkt: frei.denkt, spricht: frei.spricht, saetze: frei.zaehler,
+      direkt: { an: direkt.an, steht: direkt.bereit, modell: direkt.modell, kaputt: direkt.kaputt, zug: !!direkt.zug },
     }),
   };
   // Hat er das Mikrofon schon einmal erlaubt, hört Nova sofort zu. Sonst erst nach dem ersten Kneifen.
