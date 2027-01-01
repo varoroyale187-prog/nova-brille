@@ -153,9 +153,29 @@ const neueId = () => (crypto.randomUUID?.() || String(Math.random()).slice(2)).r
  *  Die Antwort kann schneller da sein als die Bestätigung des Briefkastens. */
 async function senden(nachricht, id = neueId()) {
   const body = JSON.stringify({ id, zeit: Math.floor(Date.now() / 1000), ...nachricht });
-  const r = await fetch(`${base}/${k.frageTopic}`, { method: "POST", body: await seal(k.key, body) });
+  const verpackt = await seal(k.key, body);
+  let r;
+  try {
+    r = await fetch(`${base}/${k.frageTopic}`, { method: "POST", body: verpackt });
+  } catch (e) {
+    // Nur das ist ein Netzfehler. Alles andere (Verpacken usw.) soll nicht als „kein Internet“ erscheinen.
+    throw Object.assign(new Error(`Briefkasten nicht erreichbar (${e?.message || e})`), { netz: true });
+  }
   if (!r.ok) throw Object.assign(new Error(`Briefkasten ${r.status}`), { status: r.status });
   return id;
+}
+
+/** Nach einem Netzfehler nachsehen, woran es liegt: gar kein Internet, oder nur der Briefkasten? */
+async function netzGrund() {
+  const holen = async (url) => {
+    const ab = new AbortController();
+    const t = setTimeout(() => ab.abort(), 6000);
+    try { return (await fetch(url, { cache: "no-store", signal: ab.signal })).ok; } catch { return false; } finally { clearTimeout(t); }
+  };
+  const [internet, briefkasten] = await Promise.all([holen(`icon.png?t=${Date.now()}`), holen(`${base}/v1/health`)]);
+  if (!internet && !briefkasten) return "Die Brille hat gerade kein Internet.";
+  if (!briefkasten) return "Internet geht, aber der Briefkasten (ntfy.sh) ist von hier nicht erreichbar.";
+  return "Der Briefkasten ist erreichbar, nimmt aber gerade nichts an. Gleich nochmal versuchen.";
 }
 
 /** Warum das Abschicken nicht ging, ehrlich und kurz (nicht alles ist „kein Internet“). */
@@ -163,7 +183,7 @@ function sendeGrund(e) {
   if (e?.status === 429) return "Der Briefkasten nimmt gerade nichts mehr an (zu viele Nachrichten). Später nochmal.";
   if (e?.status === 413 || e?.status === 507) return "Das war zu groß für den Briefkasten. Kürzer sprechen.";
   if (e?.status) return `Der Briefkasten meldet Fehler ${e.status}.`;
-  if (e instanceof TypeError) return "Kein Internet (Briefkasten nicht erreichbar)";
+  if (e?.netz) return "Briefkasten nicht erreichbar, ich sehe nach …";
   return `Fehler in der Brillen-App: ${e?.message || e}`;
 }
 
@@ -184,7 +204,7 @@ function frage(nachricht) {
     } catch (e) {
       clearTimeout(eintrag.timer);
       offen.delete(id);
-      resolve({ fehler: sendeGrund(e) });
+      resolve({ fehler: e?.netz ? await netzGrund() : sendeGrund(e) });
     }
   });
 }
@@ -301,6 +321,7 @@ async function hallo() {
     clearTimeout(e.timer);
     offen.delete(id);
     weg(sendeGrund(err));
+    if (err?.netz) netzGrund().then((t) => { if (!pcDa) weg(t); });
     clearTimeout(halloTimer);
     halloTimer = setTimeout(() => { if (!pcDa && !document.hidden) hallo(); }, 20000);
   }
@@ -413,6 +434,7 @@ async function satz(samples, rate) {
   } catch (e) {
     frei.weck.delete(id);
     hinweis(sendeGrund(e), 6000);
+    if (e?.netz) netzGrund().then((t) => hinweis(t, 8000));
   }
 }
 
