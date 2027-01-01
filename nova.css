@@ -39,12 +39,14 @@ body[data-modus="frei"] #augen.ruhig.lauscht i { height: 160px; }
 body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { display: none; }
 #untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 18px; font-size: 22px; line-height: 1.3; color: #a9bccd; text-align: center; overflow-wrap: anywhere; }
 #untertitel.leise { color: #7f97a6; font-size: 20px; }
-#tastenknopf { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); flex: none; width: auto; padding: 6px 26px; opacity: 0; }
-#tastenknopf:focus { opacity: 1; }
+#leiste { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 14px; opacity: 0; }
+#leiste:focus-within { opacity: 1; }
+#leiste button { flex: none; width: auto; padding: 6px 26px; }
+#leiste button[hidden] { display: none; }
 #augenknopf:focus { outline: none; }
 
 /* Tasten-Ansicht */
-body[data-modus="tasten"] :is(#untertitel, #tastenknopf) { display: none; }
+body[data-modus="tasten"] :is(#untertitel, #leiste) { display: none; }
 body[data-modus="tasten"] #augenknopf { pointer-events: none; }
 #status { font-size: 20px; color: #7fe8ff; min-height: 26px; flex: none; }
 #frage { font-size: 20px; color: #a9bccd; max-height: 52px; overflow: hidden; text-align: center; flex: none; }
@@ -54,11 +56,25 @@ body[data-modus="tasten"] #augenknopf { pointer-events: none; }
 #eingabe { width: 100%; font: inherit; font-size: 24px; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 16px; padding: 10px 16px; outline: none; }
 #eingabe::placeholder { color: #8aa3b2; }
 #knoepfe { display: flex; gap: 10px; width: 100%; flex: none; }
-#knoepfe button, #tastenknopf { font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
+#knoepfe button, #leiste button { font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
 #knoepfe button { flex: 1; }
 #knoepfe button:disabled { color: #6f8794; border-color: #23394a; }
-#eingabe:focus, #knoepfe button:focus, #tastenknopf:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; outline: none; }
+#eingabe:focus, #knoepfe button:focus, #leiste button:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; outline: none; }
 #knoepfe button.an { border-color: #ff6b84; color: #ffd0d8; }
+/* Discord-Ansicht: ein Kanal füllt das Display, die neueste Nachricht steht unten */
+#discord { display: none; flex: 1 1 0; min-height: 0; width: 100%; flex-direction: column; gap: 8px; }
+body[data-modus="discord"] #discord { display: flex; }
+body[data-modus="discord"] :is(#augenfeld, #untertitel, #leiste, #status, #frage, #antwort, #form, #knoepfe) { display: none; }
+body[data-modus="discord"] #app { padding: 26px 34px 20px; align-items: stretch; }
+#dkopf { flex: none; font-size: 20px; color: #7fe8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 2px solid #23394a; padding-bottom: 6px; }
+#dliste { flex: 1 1 0; min-height: 0; overflow: hidden; outline: none; display: flex; flex-direction: column; gap: 12px; }
+#dliste .dn { flex: none; }
+#dliste .dw { font-size: 20px; font-weight: 700; color: #9fd8ff; }
+#dliste .dz { font-size: 16px; color: #7f97a6; margin-left: 10px; }
+#dliste p { font-size: 24px; line-height: 1.25; overflow-wrap: anywhere; }
+#dliste .leer { color: #a9bccd; font-size: 22px; text-align: center; margin: auto; }
+#dfuss { flex: none; font-size: 15px; color: #6f8794; text-align: center; }
+
 #kamera { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 /* Vorschau am PC: In einem großen Browserfenster steht das Brillen-Display (600×600) in der Mitte, mit Rahmen.

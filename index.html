@@ -40,7 +40,17 @@
     <button type="button" id="weiter" disabled>Weiter</button>
     <button type="button" id="vorlesen" aria-pressed="true">Ton: an</button>
   </div>
-  <button type="button" id="tastenknopf">Tasten</button>
+  <!-- Nach unten erscheint diese Leiste: zu den Tasten, oder Discord öffnen (nur wenn Novas Discord-Bot am PC verbunden ist) -->
+  <div id="leiste">
+    <button type="button" id="tastenknopf">Tasten</button>
+    <button type="button" id="discordknopf" hidden>Discord</button>
+  </div>
+  <!-- Discord-Ansicht: die letzten Nachrichten aus den Servern von Novas Bot -->
+  <section id="discord" aria-label="Discord">
+    <p id="dkopf">Discord</p>
+    <div id="dliste" tabindex="0" aria-live="polite"></div>
+    <p id="dfuss">hoch/runter: blättern · links/rechts: Kanal · kneifen: neu laden</p>
+  </section>
   <video id="kamera" muted playsinline aria-hidden="true"></video>
 </main>
 <script type="module" src="nova.js"></script>

@@ -4,8 +4,8 @@ So läuft es (ab 0.67.5): Du öffnest Nova auf der Brille und siehst nur seine A
 
 Nova am PC muss laufen und Internet haben. Die Brille braucht Internet über dein Handy.
 
-## 1. Nova am PC aktualisieren (ab 0.67.5)
-`Nova_0.67.5_PC.zip` installieren wie immer. Die Brille braucht mindestens diese Version am PC: Ältere Versionen reden über einen Dienst (ntfy.sh), der Webseiten wie die Brillen-App seit dem 16.12.2026 aussperrt. Mit einer älteren Version steht im Display „Nova am PC antwortet nicht. Läuft dort Nova 0.67.5 oder neuer?“.
+## 1. Nova am PC aktualisieren (ab 0.67.5, für Discord 0.67.6)
+`Nova_0.67.6_PC.zip` installieren wie immer. Die Brille braucht mindestens 0.67.5 am PC: Ältere Versionen reden über einen Dienst (ntfy.sh), der Webseiten wie die Brillen-App seit dem 16.12.2026 aussperrt. Mit einer älteren Version steht im Display „Nova am PC antwortet nicht. Läuft dort Nova 0.67.5 oder neuer?“.
 
 ## 2. Brillen-Link holen
 In Nova: **Einstellungen → Brille (Meta Ray-Ban Display) → „Brillen-Link kopieren“**.
@@ -48,6 +48,27 @@ Danach liegt Nova im App-Raster auf der Brille. Die Brille braucht Version 131 o
 
 ## Nova-Karte bei den Widgets (Hauptbildschirm)
 Den Eintrag „Meta AI fragen“ auf dem Hauptbildschirm kann keine App ersetzen. Meta erlaubt aber eine kleine Karte bei den Widgets: vom Hauptbildschirm nach oben wischen, dort **Widgets verwalten** und die Karte **Nova** einschalten. Kneifen auf die Karte öffnet Nova. Taucht die Karte nicht auf: Nova in der Meta-AI-App einmal entfernen und mit dem Brillen-Link neu hinzufügen. Ob deine Brillen-Version Karten von Web-Apps schon zeigt, hängt von Meta ab.
+
+## Discord auf der Brille (ab 0.67.6)
+Es gibt zwei Wege, und sie ergänzen sich:
+
+**1. Nova sagt es an und zeigt es (Server von Novas Discord-Bot).** Schreibt jemand auf einem Server, auf dem Novas Bot Mitglied ist, sagt Nova: „Max hat auf Discord geschrieben. Soll ich Discord öffnen?“ Dann:
+- **„Ja“** sagen (ohne „Hey Nova“, etwa 25 Sekunden lang) oder auf die Augen **kneifen**. Ohne Mikrofon-Freigabe von Meta geht nur das Kneifen.
+- Die Brille zeigt die letzten Nachrichten des Kanals, die neueste unten. **Hoch/runter** blättert, **links/rechts** wechselt den Kanal (die vier zuletzt aktiven), **Kneifen** lädt neu, **Zurück** führt wieder zu den Augen.
+- Jederzeit von dir aus: **„Hey Nova, öffne Discord“**, oder nach unten wischen und den Knopf **Discord** wählen.
+- „Nein“ oder einfach nichts sagen: Nova lässt es. Angesagt wird höchstens alle anderthalb Minuten, was dazwischen kommt, steht dann in der Ansicht.
+- Abschalten: Nova am PC → Einstellungen → Brille → „Discord auf der Brille“ → „Nicht ansagen“.
+
+Voraussetzungen: In Nova am PC ist unter Einstellungen → Discord der Bot-Token eingetragen, und der Bot ist auf deinen Server eingeladen (Anleitung in der README, „Discord verbinden“). Im Discord Developer Portal muss beim Bot **Message Content Intent** an sein, sonst sieht er nur, dass jemand geschrieben hat, aber nicht was. Der Knopf **Discord** erscheint auf der Brille erst, wenn der Token eingetragen ist.
+
+Was dieser Weg nicht kann: deine **privaten Chats** mit Freunden und Server, auf denen der Bot nicht ist. Discord verbietet es, ein Nutzerkonto von einem Programm lesen zu lassen, und sperrt dafür Konten. Und Nova meldet nur, solange Nova auf der Brille offen ist. Antworten schreiben geht weiter über Nova („Hey Nova, schreib in allgemein, dass ich komme“, mit Rückfrage am PC).
+
+**2. Metas Benachrichtigungen vom Handy (alles von Discord, auch private Chats).** Die Brille kann die Mitteilungen deines Handys anzeigen, so wie bei WhatsApp. Meta nennt das „Mirrored notifications“, es ist eine Beta und von Haus aus ausgeschaltet:
+- Meta-AI-App → Einstellungen deiner Brille → **Notifications** (Benachrichtigungen) → **Mirrored notifications** einschalten.
+- Am iPhone zusätzlich: Einstellungen → Bluetooth → das „i“ neben der Brille → **Systemmitteilungen teilen** einschalten.
+- In der Discord-App am Handy müssen Mitteilungen erlaubt sein.
+
+Das läuft ganz ohne Nova und auch dann, wenn Nova nicht offen ist. Nova kann diese Mitteilungen nicht lesen und nicht öffnen. (Quelle für die Schritte: Berichte zum Brillen-Update 131; die Namen der Menüpunkte können bei dir leicht anders heißen.)
 
 ## Wenn das Mikrofon nicht freigegeben wird
 Nova aufs Display legen geht auch ohne Entwicklermodus. Für Mikrofon und Kamera verlangt Meta (Entwickler-Doku, Stand Dezember 2026) alles zusammen:

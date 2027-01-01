@@ -2,7 +2,8 @@
 // Die Brille schickt Fragen verschlüsselt durch ein „Rohr“ (leitung.js) zu Nova am PC, die Antworten kommen
 // durch ein zweites zurück. Der Schlüssel steht nur hinter # im Link (geht nie an einen Server).
 //
-// Zwei Ansichten: „frei“ (nur die Augen, das Mikrofon hört zu, „Hey Nova …“) und „tasten“ (Eingabefeld, Knöpfe).
+// Drei Ansichten: „frei“ (nur die Augen, das Mikrofon hört zu, „Hey Nova …“), „tasten“ (Eingabefeld, Knöpfe)
+// und „discord“ (die letzten Nachrichten aus den Servern von Novas Discord-Bot).
 import { schluessel, seal, open } from "./krypto.js";
 import { sprachAufnahme, foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64 } from "./freihand.js";
@@ -13,6 +14,7 @@ const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertit
 const status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
 const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen"),
   sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera"), diktatform = $("diktatform"), diktat = $("diktat");
+const discordknopf = $("discordknopf"), dkopf = $("dkopf"), dliste = $("dliste");
 
 const params = new URLSearchParams(location.hash.slice(1));
 let token = params.get("k") || "";
@@ -244,6 +246,11 @@ async function fragen(text, extra = {}) {
     zeigeAntwort(r.fehler);
     return r.fehler;
   }
+  if (r.discord) {
+    zustand("ruhig", "Nova");
+    discordZeigen(r.discord);
+    return "Discord ist offen.";
+  }
   zustand(vorlesen ? "spricht" : "ruhig", "Nova");
   zeigeAntwort(r.antwort);
   if (vorlesen) sagen(r).then(() => augen.classList.contains("spricht") && zustand("ruhig"));
@@ -264,6 +271,7 @@ async function nachricht(rohtext) {
     // Der PC kennt jetzt unseren Pfad
     vorher = "";
     pcKann = Array.isArray(m.kann) ? m.kann : [];
+    discordknopf.hidden = !pcKann.includes("discord");
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
     // Alter PC: Er würde mit gehörten Sätzen nichts anfangen können. Mikrofon aus lassen, Tasten gehen.
@@ -274,6 +282,7 @@ async function nachricht(rohtext) {
     }
     return;
   }
+  if (m.typ === "meldung") return meldung(m);
   if (freiNachricht(m)) return;
   const e = offen.get(m.id);
   if (!e) return;
@@ -294,7 +303,9 @@ async function nachricht(rohtext) {
   clearTimeout(e.timer);
   clearTimeout(e.nochmal);
   offen.delete(m.id);
-  e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "(keine Antwort)", ton: m.ton, ton_art: m.ton_art });
+  e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" }
+    : m.typ === "discord" ? { discord: m }
+    : { antwort: m.antwort || "(keine Antwort)", ton: m.ton, ton_art: m.ton_art });
 }
 
 let wegTimer = null;
@@ -530,6 +541,9 @@ function freiNachricht(m) {
         freiAntwort({ fehler: grund(e) });
       }
     })();
+  } else if (m.typ === "discord") {
+    frei.weck.delete(m.id);
+    freiAntwort({ discord: m });
   } else if (m.typ === "antwort" || m.typ === "fehler") {
     frei.weck.delete(m.id);
     freiAntwort(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "", ton: m.ton, ton_art: m.ton_art });
@@ -540,6 +554,14 @@ function freiNachricht(m) {
 /** Nova antwortet in der Augen-Ansicht: sprechen, Text klein darunter, danach wieder zuhören. */
 async function freiAntwort(r) {
   clearTimeout(frei.timer);
+  if (r.discord) {
+    // Statt einer gesprochenen Antwort: die Discord-Ansicht
+    frei.denkt = false;
+    ohr.taub = false;
+    zustand(ruhe());
+    hinweis("");
+    return discordZeigen(r.discord);
+  }
   frei.denkt = false;
   frei.spricht = true;
   ohr.taub = true;
@@ -563,13 +585,15 @@ async function freiFragen(nachricht) {
   zustand("denkt");
   const r = await frage({ ton: true, ...nachricht });
   freiAntwort(r);
-  return r.fehler || r.antwort;
+  return r.discord ? "Discord ist offen." : r.fehler || r.antwort;
 }
 
 // Kneifen auf die Augen: Mikrofon an/aus; während Nova spricht: Ruhe
 augenknopf.addEventListener("click", () => {
   if (modus !== "frei") return;
   if (frei.spricht) return still();
+  // Nova hat eben gefragt „Soll ich Discord öffnen?“: Kneifen heißt ja
+  if (Date.now() < meldungBis) return discordOeffnen();
   if (frei.wach) schlafen();
   else wachAuf();
 });
@@ -600,14 +624,181 @@ function zuAugen() {
   if (frei.soll) wachAuf();
   else hinweis(START_HINWEIS);
 }
+
+// ---------- Discord ----------
+
+// Was gerade gezeigt wird: die Kanäle vom PC, welcher davon, und wohin „zurück“ führt
+const dc = { kanaele: [], i: 0, zurueck: "frei", laedt: false };
+let meldungBis = 0, meldungTimer = null;
+
+/** Nach Novas Frage „Soll ich Discord öffnen?“ heißt Kneifen auf die Augen „ja“ (auch wenn sonst das Diktat aufginge). */
+function meldungFenster(an) {
+  clearTimeout(meldungTimer);
+  meldungBis = an ? Date.now() + 25000 : 0;
+  if (modus !== "frei" || sprechen !== "diktat") return;
+  diktatform.hidden = an;
+  augenknopf.tabIndex = an ? 0 : -1;
+  (an ? augenknopf : diktat).focus();
+}
+
+/** Nova meldet von sich aus etwas (jemand hat auf Discord geschrieben). */
+async function meldung(m) {
+  if (m.quelle !== "discord" || document.hidden) return;
+  // Discord ist schon offen: einfach neu laden
+  if (modus === "discord") return discordOeffnen(true);
+  // Nicht dazwischenreden: warten, bis Nova fertig ist (höchstens 20 s, dann ist die Meldung alt)
+  for (let i = 0; (frei.denkt || frei.spricht || offen.size) && i < 40; i++) await new Promise((f) => setTimeout(f, 500));
+  if (frei.denkt || frei.spricht || document.hidden || modus === "discord") return;
+  const text = m.text || "Auf Discord gibt es etwas Neues. Soll ich Discord öffnen?";
+  if (modus === "tasten") {
+    frageEl.textContent = "Discord";
+    zeigeAntwort(`${text}\n(„ja“ eintippen öffnet es)`);
+    if (vorlesen) { zustand("spricht", "Nova"); sagen({ antwort: text, ton: m.ton, ton_art: m.ton_art }).then(() => augen.classList.contains("spricht") && zustand("ruhig")); }
+    return;
+  }
+  frei.spricht = true;
+  ohr.taub = true;
+  zustand("spricht");
+  hinweis(text);
+  await sagen({ antwort: text, ton: m.ton, ton_art: m.ton_art });
+  await new Promise((f) => setTimeout(f, 400));
+  frei.spricht = false;
+  ohr.taub = false;
+  if (modus !== "frei") return;
+  zustand(ruhe());
+  const wie = AM_PC ? "klicken" : "kneifen";
+  hinweis(`${m.kurz || "Discord"}. ${frei.wach ? `„Ja“ sagen oder ${wie}` : wie[0].toUpperCase() + wie.slice(1)} öffnet Discord.`, 25000);
+  meldungFenster(true);
+  meldungTimer = setTimeout(() => meldungFenster(false), 25000);
+}
+
+/** Holt die Nachrichten vom PC und zeigt sie. leise = Ansicht ist schon offen, nur auffrischen. */
+async function discordOeffnen(leise = false) {
+  if (dc.laedt) return;
+  meldungFenster(false);
+  if (!pcKann.includes("discord")) {
+    const t = pcDa ? "Discord ist am PC noch nicht verbunden (Nova 0.67.6 oder neuer, Einstellungen, Discord)." : PC_AUS;
+    return modus === "frei" ? hinweis(t, 8000) : zeigeAntwort(t);
+  }
+  dc.laedt = true;
+  still();
+  if (!leise) {
+    if (modus === "frei") { zustand("denkt"); hinweis("Discord …", 0, true); }
+    else if (modus === "tasten") zustand("denkt", "Discord …");
+    else dkopf.textContent = "Discord lädt …";
+  }
+  const r = await frage({ art: "discord" });
+  dc.laedt = false;
+  if (r.discord) return discordZeigen(r.discord);
+  if (leise) return;
+  const t = r.fehler || "Discord ließ sich nicht laden.";
+  if (modus === "frei") { zustand(ruhe()); hinweis(t, 9000); }
+  else if (modus === "tasten") { zustand("fehler", "Fehler"); zeigeAntwort(t); }
+  else { dkopf.textContent = "Discord"; dliste.replaceChildren(leer(t)); }
+}
+
+function leer(text) {
+  const p = document.createElement("p");
+  p.className = "leer";
+  p.textContent = text;
+  return p;
+}
+
+function discordMalen() {
+  const kanal = dc.kanaele[dc.i];
+  if (!kanal) {
+    dkopf.textContent = "Discord";
+    return dliste.replaceChildren(leer("Noch keine Nachrichten."));
+  }
+  dkopf.textContent = `${kanal.server} · #${kanal.name}` + (dc.kanaele.length > 1 ? `  (${dc.i + 1}/${dc.kanaele.length})` : "");
+  // Was Leute auf Discord schreiben, kommt nur als Text ins Display (nie als HTML)
+  dliste.replaceChildren(...(kanal.nachrichten || []).map((n) => {
+    const d = document.createElement("div"), wer = document.createElement("span"), zeit = document.createElement("span"), text = document.createElement("p");
+    d.className = "dn";
+    wer.className = "dw";
+    wer.textContent = n.wer || "?";
+    zeit.className = "dz";
+    zeit.textContent = n.zeit || "";
+    text.textContent = n.text || "";
+    d.append(wer, zeit, text);
+    return d;
+  }));
+  // Die neueste steht unten
+  dliste.scrollTop = dliste.scrollHeight;
+}
+
+function discordZeigen(m) {
+  const vorher = dc.kanaele[dc.i];
+  dc.kanaele = Array.isArray(m.kanaele) ? m.kanaele : [];
+  // Beim Auffrischen beim selben Kanal bleiben
+  const wieder = vorher ? dc.kanaele.findIndex((x) => x.server === vorher.server && x.name === vorher.name) : -1;
+  if (modus !== "discord") {
+    dc.zurueck = modus;
+    dc.i = 0;
+    if (modus === "frei") {
+      // Beim Lesen hört das Mikrofon nicht zu; zurück bei den Augen geht es weiter
+      const war = frei.soll;
+      schlafen();
+      frei.soll = war;
+    }
+    aufnahme?.stopp();
+    modus = "discord";
+    document.body.dataset.modus = modus;
+    history.pushState({ modus: "discord" }, "");
+  } else {
+    dc.i = Math.max(0, wieder);
+  }
+  discordMalen();
+  dliste.focus();
+}
+
+function discordZu() {
+  if (dc.zurueck === "tasten") {
+    modus = "tasten";
+    document.body.dataset.modus = modus;
+    zustand(pcDa ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : "Nova am PC ist aus");
+    zeilenEinpassen();
+    seitenAnzeige();
+    return eingabe.focus();
+  }
+  zuAugen();
+}
+discordknopf.addEventListener("click", () => discordOeffnen());
+// Kneifen in der Discord-Ansicht lädt neu
+dliste.addEventListener("click", () => discordOeffnen());
 tastenknopf.addEventListener("click", zuTasten);
 // Nach unten: der sonst unsichtbare Knopf „Tasten“ erscheint; nach oben: zurück zu den Augen
 document.addEventListener("keydown", (ev) => {
+  if (modus === "discord") {
+    // Discord: hoch/runter blättert, links/rechts wechselt den Kanal, Kneifen lädt neu
+    const n = dc.kanaele.length;
+    if (ev.key === "ArrowUp" || ev.key === "ArrowDown") {
+      ev.preventDefault();
+      dliste.scrollTop += (ev.key === "ArrowUp" ? -1 : 1) * Math.max(80, dliste.clientHeight * 0.7);
+    } else if ((ev.key === "ArrowLeft" || ev.key === "ArrowRight") && n > 1) {
+      ev.preventDefault();
+      dc.i = (dc.i + (ev.key === "ArrowLeft" ? n - 1 : 1)) % n;
+      discordMalen();
+    } else if (ev.key === "Enter") {
+      ev.preventDefault();
+      discordOeffnen();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      history.back();
+    }
+    return;
+  }
   if (modus !== "frei") return;
-  if (ev.key === "ArrowDown" && document.activeElement !== tastenknopf) { ev.preventDefault(); tastenknopf.focus(); }
-  else if (ev.key === "ArrowUp" && document.activeElement === tastenknopf) { ev.preventDefault(); (sprechen === "diktat" ? diktat : augenknopf).focus(); }
+  const unten = document.activeElement === tastenknopf || document.activeElement === discordknopf;
+  if (ev.key === "ArrowDown" && !unten) { ev.preventDefault(); tastenknopf.focus(); }
+  else if (ev.key === "ArrowUp" && unten) { ev.preventDefault(); (sprechen === "diktat" && !diktatform.hidden ? diktat : augenknopf).focus(); }
+  else if (ev.key === "ArrowRight" && document.activeElement === tastenknopf && !discordknopf.hidden) { ev.preventDefault(); discordknopf.focus(); }
+  else if (ev.key === "ArrowLeft" && document.activeElement === discordknopf) { ev.preventDefault(); tastenknopf.focus(); }
 });
-addEventListener("popstate", () => { if (modus === "tasten") zuAugen(); });
+addEventListener("popstate", () => {
+  if (modus === "discord") discordZu();
+  else if (modus === "tasten") zuAugen();
+});
 
 // ---------- Tasten-Ansicht ----------
 
@@ -691,6 +882,8 @@ document.addEventListener("visibilitychange", () => {
   hallo();
   if (modus === "frei" && frei.soll) wachAuf();
   else if (modus === "frei" && sprechen === "diktat") diktat.focus();
+  // Wieder vorne und Discord ist offen: still auffrischen
+  else if (modus === "discord") discordOeffnen(true);
 });
 addEventListener("pagehide", () => { aufnahme?.stopp(); ohr.stopp(); });
 
@@ -739,6 +932,8 @@ function werkzeugAnmelden() {
     spur: () => spur.slice(),
     zustand: () => ({
       pcDa, ich, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
+      discord: { kopf: dkopf.textContent, zahl: dliste.children.length, letzte: dliste.lastElementChild?.textContent || "", knopf: !discordknopf.hidden,
+        scroll: Math.round(dliste.scrollTop), ueber: Math.round(dliste.scrollHeight - dliste.clientHeight) },
       untertitel: untertitel.textContent, wach: frei.wach, denkt: frei.denkt, spricht: frei.spricht, saetze: frei.zaehler,
     }),
   };
