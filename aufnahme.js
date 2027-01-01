@@ -1,7 +1,7 @@
 // Mikrofon und Kamera der Brille (gehen nur mit Metas Entwicklermodus, sonst NotFoundError ohne Nachfrage).
 
 const GRUENDE = {
-  NotFoundError: "Mikrofon/Kamera gibt Meta dieser App nicht frei. Dafür braucht es den Entwicklermodus (Meta-AI-App → Einstellungen → App-Informationen).",
+  NotFoundError: "Meta gibt Mikrofon und Kamera nicht frei. Dafür müssen dein Entwicklerkonto bestätigt und der Entwicklermodus in der Meta-AI-App an sein.",
   NotAllowedError: "Zugriff nicht erlaubt. Erlauben kannst du es im App-Menü unter Berechtigungen.",
   NotReadableError: "Mikrofon/Kamera ist gerade belegt (Anruf oder andere App?).",
   OverconstrainedError: "Die Kamera kann das gewünschte Format nicht.",

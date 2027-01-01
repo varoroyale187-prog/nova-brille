@@ -5,6 +5,13 @@ html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overfl
 #app { position: relative; width: 100%; height: 100%; padding: 30px 42px 24px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
 /* Augen */
+#augenfeld { position: relative; flex: none; }
+/* Diktat statt Mikrofon: unsichtbares Textfeld genau über den Augen (man sieht weiter nur die Augen) */
+#diktatform { position: absolute; inset: 0; margin: 0; }
+#diktatform[hidden] { display: none; }
+#diktat { width: 100%; height: 100%; padding: 0; background: transparent; border: 0; outline: none; color: transparent; caret-color: transparent; font: inherit; cursor: pointer; }
+#diktat::selection { background: transparent; }
+body[data-modus="tasten"] #diktatform { display: none; }
 #augenknopf { flex: none; background: none; border: 0; border-radius: 40px; padding: 6px 26px; }
 #augen { display: flex; gap: 34px; height: 72px; align-items: center; }
 #augen i { display: block; width: 32px; height: 66px; border-radius: 15px; background: #7fe8ff; transition: height .18s ease, background .3s, width .18s ease; }

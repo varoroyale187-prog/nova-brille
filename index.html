@@ -8,15 +8,23 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://ntfy.sh http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:">
 <link rel="icon" type="image/png" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <title>Nova</title>
 <link rel="stylesheet" href="nova.css">
 </head>
 <body data-modus="frei">
 <main id="app">
   <!-- Normal sieht man nur die Augen: offen = Nova hört zu, zu = Mikrofon aus. Kneifen schaltet um. -->
-  <button type="button" id="augenknopf" aria-label="Nova: Mikrofon an oder aus">
-    <span id="augen" class="schlaeft" aria-hidden="true"><i></i><i></i></span>
-  </button>
+  <div id="augenfeld">
+    <button type="button" id="augenknopf" aria-label="Nova: Mikrofon an oder aus">
+      <span id="augen" class="schlaeft" aria-hidden="true"><i></i><i></i></span>
+    </button>
+    <!-- Gibt Meta der App das Mikrofon nicht frei, liegt dieses unsichtbare Feld über den Augen:
+         Kneifen öffnet Metas Diktat, der gesprochene Text geht an Nova. -->
+    <form id="diktatform" autocomplete="off" hidden>
+      <input id="diktat" name="diktat" type="text" enterkeyhint="send" aria-label="Nova fragen: kneifen und sprechen">
+    </form>
+  </div>
   <p id="untertitel" role="status" aria-live="polite"></p>
 
   <!-- Tasten-Ansicht (nach unten, „Tasten“): tippen, diktieren, Foto -->

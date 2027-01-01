@@ -41,9 +41,21 @@ Danach liegt Nova im App-Raster auf der Brille. Die Brille braucht Version 131 o
 - Während Nova nachdenkt, werden die Augen klein und wippen; darunter steht, was Nova verstanden hat. Dann spricht Nova die Antwort.
 - Direkt nach einer Antwort kannst du etwa 10 Sekunden lang ohne „Hey Nova“ weiterreden.
 - **„Hey Nova, was siehst du?“** macht ein Foto mit der Brillen-Kamera und Nova sagt, was zu sehen ist. Braucht in Nova den kostenlosen Google-Schlüssel (Einstellungen → Freie KIs).
+- **Ohne Mikrofon-Freigabe von Meta** (Meldung „Meta gibt das Mikrofon nicht frei“): Dann geht es über Metas Diktat. Auf die Augen kneifen, die Frage sprechen, bestätigen. Nova antwortet mit Stimme. „Hey Nova“ ohne Kneifen geht so nicht, dafür braucht es keinen Entwicklermodus. Sobald Meta das Mikrofon freigibt, schaltet Nova beim nächsten Öffnen von selbst auf Zuhören um.
 - **Kneifen auf die Augen** schaltet das Mikrofon aus (Augen zu) und wieder an. Kneifen, während Nova spricht, bringt Nova zum Schweigen.
 - **Nach unten** (Daumen wischen) zeigt den Knopf **Tasten**, kneifen öffnet die alte Ansicht: Feld „Frag Nova …“ zum Diktieren, „Sprechen“, „Foto“, „Weiter“, „Ton an/aus“. Mit „Zurück“ kommst du wieder zu den Augen.
 - **Vorschau am PC:** In Nova unter Einstellungen → Brille gibt es „Vorschau am PC öffnen“. Das zeigt dieselbe Seite im Browser, so groß wie das Display der Brille. Zum Ansehen gedacht: Wenn du dort das Mikrofon einschaltest, hört dich auch Nova am PC selbst, und es kann zwei Antworten geben.
+
+## Nova-Karte bei den Widgets (Hauptbildschirm)
+Den Eintrag „Meta AI fragen“ auf dem Hauptbildschirm kann keine App ersetzen. Meta erlaubt aber eine kleine Karte bei den Widgets: vom Hauptbildschirm nach oben wischen, dort **Widgets verwalten** und die Karte **Nova** einschalten. Kneifen auf die Karte öffnet Nova. Taucht die Karte nicht auf: Nova in der Meta-AI-App einmal entfernen und mit dem Brillen-Link neu hinzufügen. Ob deine Brillen-Version Karten von Web-Apps schon zeigt, hängt von Meta ab.
+
+## Wenn das Mikrofon nicht freigegeben wird
+Nova aufs Display legen geht auch ohne Entwicklermodus. Für Mikrofon und Kamera verlangt Meta (Entwickler-Doku, Stand Dezember 2026) alles zusammen:
+1. Dein Entwicklerkonto auf wearables.developer.meta.com ist mit Ausweis und Selfie (oder als Firma) bestätigt.
+2. Dein Meta-Konto ist dort unter Team → Members als Testkonto verbunden („Connected“).
+3. In der Meta-AI-App ist der Entwicklermodus an: Einstellungen → App-Informationen → fünfmal auf die App-Version tippen → Schalter an → „Enable“.
+4. Die Brille hat Version 131 oder neuer (Meta-AI-App → Geräte → Brille → Zahnrad → Allgemein → Info → Release-Version).
+Danach die Meta-AI-App ganz schließen und neu öffnen, die Brille neu starten.
 
 ## Grenzen (heute)
 - Nova hört nur, solange die App auf der Brille offen und vorne ist. Ein Weckwort bei geschlossener App geht nicht, dort gilt weiter nur „Hey Meta“.

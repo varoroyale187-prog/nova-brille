@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), tastenknopf = $("tastenknopf");
 const status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
 const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen"),
-  sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera");
+  sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera"), diktatform = $("diktatform"), diktat = $("diktat");
 
 const params = new URLSearchParams(location.hash.slice(1));
 let token = params.get("k") || "";
@@ -38,6 +38,10 @@ const frei = { wach: false, soll: false, denkt: false, spricht: false, folgeBis:
 const AM_PC = window.matchMedia("(min-width: 700px) and (min-height: 700px)").matches;
 const START_HINWEIS = AM_PC ? "Auf die Augen klicken, dann höre ich zu" : "Kneifen, dann höre ich zu";
 let verbindungsHinweis = false;
+// Wie er in der Augen-Ansicht mit Nova spricht: "ohr" = Mikrofon („Hey Nova“), "diktat" = Metas Diktat.
+// Diktat gilt, wenn Meta der App das Mikrofon nicht freigibt (dafür verlangt Meta den Entwicklermodus).
+let sprechen = "ohr";
+const DIKTAT_HINWEIS = AM_PC ? "Auf die Augen klicken und die Frage tippen" : "Kneifen, dann sprechen";
 
 function zustand(art, text) {
   augen.className = art;
@@ -45,7 +49,7 @@ function zustand(art, text) {
 }
 
 /** Augen in Ruhe: offen, wenn Nova zuhört (oder in der Tasten-Ansicht), sonst zu. */
-const ruhe = () => (modus === "tasten" || frei.wach ? "ruhig" : "schlaeft");
+const ruhe = () => (modus === "tasten" || frei.wach || sprechen === "diktat" ? "ruhig" : "schlaeft");
 
 let hinweisTimer = null;
 /** Kleiner Text unter den Augen (nur in der Augen-Ansicht). ms = verschwindet von selbst. */
@@ -218,10 +222,10 @@ async function nachricht(rohtext) {
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
     // Alter PC: Er würde mit gehörten Sätzen nichts anfangen können. Mikrofon aus lassen, Tasten gehen.
-    if (pcZuAlt() && modus === "frei") { verbindungsHinweis = false; zustand("schlaeft", "Nova ist da"); return schlafen(ALT_HINWEIS); }
+    if (pcZuAlt() && modus === "frei" && sprechen !== "diktat") { verbindungsHinweis = false; zustand("schlaeft", "Nova ist da"); return schlafen(ALT_HINWEIS); }
     if (!offen.size && !frei.denkt && !frei.spricht) {
       zustand(ruhe(), "Nova ist da" + (m.pc ? ` (${m.pc})` : "") + " · tippen zum Fragen");
-      if (verbindungsHinweis) { verbindungsHinweis = false; hinweis(frei.wach ? "" : START_HINWEIS); }
+      if (verbindungsHinweis) { verbindungsHinweis = false; hinweis(frei.wach ? "" : sprechen === "diktat" ? DIKTAT_HINWEIS : START_HINWEIS, sprechen === "diktat" ? 8000 : 0); }
     }
     return;
   }
@@ -321,15 +325,64 @@ async function wachAuf() {
     if (!frei.soll || pcZuAlt()) { ohr.stopp(); frei.wach = false; return; }
     ohr.taub = frei.denkt || frei.spricht;
     frei.wach = true;
+    diktatModus(false);
     if (!frei.denkt && !frei.spricht) { zustand(pcDa || !verbindungsHinweis ? "ruhig" : "weg"); if (!verbindungsHinweis) hinweis(""); }
   } catch (e) {
     frei.wach = false;
     zustand("schlaeft");
-    if (e.name === "BrauchtTipp") return hinweis(START_HINWEIS);
+    // Das Mikrofon selbst gäbe es (nur der Ton braucht noch eine Berührung): also kein Diktat mehr nötig
+    if (e.name === "BrauchtTipp") { diktatModus(false); return hinweis(START_HINWEIS); }
     frei.soll = false;
+    // Meta gibt das Mikrofon nicht her (kein Entwicklermodus): Dann eben über Metas Diktat sprechen
+    if (e.name === "NotFoundError") {
+      // Beim ersten Mal sagen, warum; danach reicht der kurze Hinweis
+      let bekannt = false;
+      try { bekannt = localStorage.getItem("nova-ohne-mikro") === "1"; } catch {}
+      if (bekannt) return diktatModus(true);
+      return diktatModus(true, AM_PC ? "Kein Mikrofon gefunden. Auf die Augen klicken und die Frage tippen." : "Meta gibt das Mikrofon nicht frei. Kneifen, dann sprechen.");
+    }
     hinweis(grund(e) + " Nach unten geht es zu den Tasten.");
   }
 }
+
+/** Diktat an/aus: Das unsichtbare Textfeld über den Augen wird zum Ziel fürs Kneifen. */
+function diktatModus(an, text) {
+  const war = sprechen === "diktat";
+  sprechen = an ? "diktat" : "ohr";
+  document.body.dataset.sprechen = sprechen;
+  diktatform.hidden = !an;
+  augenknopf.tabIndex = an || modus !== "frei" ? -1 : 0;
+  // Merken: Beim nächsten Öffnen gleich das Diktat anbieten (und still nachsehen, ob das Mikrofon inzwischen geht)
+  try { an ? localStorage.setItem("nova-ohne-mikro", "1") : localStorage.removeItem("nova-ohne-mikro"); } catch {}
+  if (modus !== "frei") return;
+  if (an) {
+    if (!frei.denkt && !frei.spricht) zustand(pcDa || !verbindungsHinweis ? "ruhig" : "weg");
+    diktat.focus();
+    if (!verbindungsHinweis) hinweis(text ?? DIKTAT_HINWEIS, text ? 0 : 8000);
+  } else if (war && document.activeElement === diktat) {
+    augenknopf.focus();
+  }
+}
+
+/** Der diktierte (oder am PC getippte) Text geht als Frage an Nova. */
+let diktatTimer = null;
+function diktatAb() {
+  clearTimeout(diktatTimer);
+  const text = diktat.value.trim();
+  diktat.value = "";
+  if (!text || frei.denkt || modus !== "frei") return;
+  still();
+  hinweis(text, 0, true);
+  freiFragen({ text });
+}
+diktatform.addEventListener("submit", (ev) => { ev.preventDefault(); diktatAb(); });
+diktat.addEventListener("change", diktatAb);
+// Metas Diktat übergibt den fertigen Text auf einmal; kommt danach kein „change“, nach kurzer Pause abschicken.
+// Am PC wird getippt, dort zählt nur Enter.
+diktat.addEventListener("input", () => {
+  clearTimeout(diktatTimer);
+  if (!AM_PC) diktatTimer = setTimeout(diktatAb, 1500);
+});
 
 function schlafen(text = "") {
   frei.soll = false;
@@ -460,9 +513,10 @@ function zuAugen() {
   still();
   modus = "frei";
   document.body.dataset.modus = modus;
+  zustand(ruhe());
+  if (sprechen === "diktat") return diktatModus(true);
   augenknopf.tabIndex = 0;
   augenknopf.focus();
-  zustand(ruhe());
   if (frei.soll) wachAuf();
   else hinweis(START_HINWEIS);
 }
@@ -471,7 +525,7 @@ tastenknopf.addEventListener("click", zuTasten);
 document.addEventListener("keydown", (ev) => {
   if (modus !== "frei") return;
   if (ev.key === "ArrowDown" && document.activeElement !== tastenknopf) { ev.preventDefault(); tastenknopf.focus(); }
-  else if (ev.key === "ArrowUp" && document.activeElement === tastenknopf) { ev.preventDefault(); augenknopf.focus(); }
+  else if (ev.key === "ArrowUp" && document.activeElement === tastenknopf) { ev.preventDefault(); (sprechen === "diktat" ? diktat : augenknopf).focus(); }
 });
 addEventListener("popstate", () => { if (modus === "tasten") zuAugen(); });
 
@@ -556,6 +610,7 @@ document.addEventListener("visibilitychange", () => {
   if (!k) return;
   hallo();
   if (modus === "frei" && frei.soll) wachAuf();
+  else if (modus === "frei" && sprechen === "diktat") diktat.focus();
 });
 addEventListener("pagehide", () => { aufnahme?.stopp(); ohr.stopp(); });
 
@@ -609,6 +664,10 @@ function werkzeugAnmelden() {
   // Hat er das Mikrofon schon einmal erlaubt, hört Nova sofort zu. Sonst erst nach dem ersten Kneifen.
   let erlaubt = false;
   try { erlaubt = (await navigator.permissions.query({ name: "microphone" })).state === "granted"; } catch {}
-  if (erlaubt) wachAuf();
+  let ohneMikro = false;
+  try { ohneMikro = localStorage.getItem("nova-ohne-mikro") === "1"; } catch {}
+  // Beim letzten Mal gab Meta das Mikrofon nicht her: still nachsehen, ob es inzwischen geht.
+  // Geht es weiter nicht, kommt keine Nachfrage, und das Diktat ist sofort bereit.
+  if (erlaubt || ohneMikro) wachAuf();
   else hinweis(START_HINWEIS);
 })();
