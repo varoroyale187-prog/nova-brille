@@ -1,14 +1,33 @@
 {
   "name": "Nova",
   "short_name": "Nova",
-  "description": "Nova, dein Assistent vom PC, auf der Brille.",
+  "description": "Nova, dein Assistent, auf der Brille.",
   "lang": "de",
   "start_url": "index.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",
-  "icons": [{ "src": "icon.png", "type": "image/png", "sizes": "192x192" }],
+  "icons": [
+    {
+      "src": "icon-96.png",
+      "type": "image/png",
+      "sizes": "96x96",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    }
+  ],
   "widgets": [
     {
       "id": "nova",
