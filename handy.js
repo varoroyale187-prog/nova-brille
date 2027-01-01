@@ -8,10 +8,11 @@ const zufall = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) 
 
 export class Handy {
   /** onDa(da, m): Handy ist (nicht mehr) erreichbar. onMeldung(m): Das Handy meldet von sich aus etwas. */
-  constructor({ token, base, onDa, onMeldung, onSpur }) {
-    Object.assign(this, { token, base, onDa: onDa || (() => {}), onMeldung: onMeldung || (() => {}), onSpur: onSpur || (() => {}) });
+  constructor({ token, base, onDa, onMeldung, onSchub, onSpur }) {
+    Object.assign(this, { token, base, onDa: onDa || (() => {}), onMeldung: onMeldung || (() => {}), onSchub: onSchub || (() => {}), onSpur: onSpur || (() => {}) });
     this.da = false;
     this.info = {};
+    this.vorrat = null;     // die neuesten Chats, die das Handy von selbst geschickt hat (und bei Neuem wieder schickt)
     this.ich = zufall(8);
     this.offen = new Map(); // id → {resolve, timer, nochmal}
     this.gehoert = 0;       // wann zuletzt etwas vom Handy kam
@@ -52,6 +53,7 @@ export class Handy {
   #stand(da, m) {
     const neu = da !== this.da;
     this.da = da;
+    if (!da) this.vorrat = null;
     if (m) this.info = m;
     if (neu) this.onSpur(da ? "Handy da" : "Handy weg");
     if (neu || m) this.onDa(da, this.info);
@@ -80,7 +82,7 @@ export class Handy {
         resolve(r);
       };
       const WEG = { fehler: "Das Handy antwortet nicht.", weg: true };
-      const e = { fertig, timer: setTimeout(() => fertig(WEG), ms), nochmal: null, lang: nachricht.art === "frage" || nachricht.art === "senden" };
+      const e = { fertig, timer: setTimeout(() => fertig(WEG), ms), nochmal: null, lang: nachricht.art === "frage" || nachricht.art === "senden" || nachricht.art === "werkzeug" };
       this.offen.set(id, e);
       this.#senden(nachricht, id).then(() => {
         // Abgeholt, aber keine Bestätigung: einmal nachschicken (das Handy erkennt die doppelte an der id)
@@ -97,6 +99,7 @@ export class Handy {
     this.gehoert = Date.now();
     this.onSpur(`Handy: ${m.typ}`);
     if (m.typ === "meldung") { this.#stand(true); return this.onMeldung(m); }
+    if (m.typ === "chats" && m.schub) { this.#stand(true); this.vorrat = Array.isArray(m.kanaele) ? m.kanaele : []; return this.onSchub(); }
     const e = this.offen.get(m.id);
     if (m.typ === "da") this.#stand(true, m);
     if (!e) return;

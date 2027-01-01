@@ -57,7 +57,7 @@ export function auf16k(samples, rate) {
  * Ende = kurze Stille). `taub = true` überhört alles (während Nova denkt oder spricht).
  */
 export class Ohr {
-  // onAnfang(vorlauf, rate), onStueck(block, rate), onEnde(gueltig): derselbe Satz laufend, während er spricht
+  // onAnfang(vorlauf, rate), onStueck(block, rate, gesprocheneMs), onEnde(gueltig): derselbe Satz laufend, während er spricht
   // (für den direkten Weg zu Google: Die Antwort kann schon entstehen, bevor der Satz fertig verpackt wäre).
   constructor({ onSatz, onSpricht = () => {}, onAnfang = () => {}, onStueck = () => {}, onEnde = () => {}, onWeg = () => {}, stilleMs = 900, maxMs = 15000, minMs = 300 } = {}) {
     Object.assign(this, { onSatz, onSpricht, onAnfang, onStueck, onEnde, onWeg, stilleMs, maxMs, minMs });
@@ -129,8 +129,8 @@ export class Ohr {
         return;
       }
       teile.push(d);
-      this.onStueck(d, rate);
       if (rms > schwelle * 0.6) { still = 0; gesprochen += blockMs; } else still += blockMs;
+      this.onStueck(d, rate, gesprochen);
       if (still >= this.stilleMs || teile.length * blockMs >= this.maxMs) ende();
     };
     quelle.connect(proc);

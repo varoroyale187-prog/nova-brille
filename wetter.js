@@ -55,6 +55,12 @@ export async function wetter(ort) {
   }
 }
 
+/** Das Wetter daheim, wenn es frisch bereitliegt (ohne Anfrage), sonst null. */
+export function wetterDa() {
+  const da = merkzettel()[""];
+  return da && da.tag === heute() && Date.now() - da.zeit < 15 * 60e3 ? { ...da.w, zeit: da.zeit } : null;
+}
+
 async function frisch(ort) {
   let o = ZUHAUSE;
   if (ort && !/^(bozen|südtirol|hier|zu ?hause|daheim)$/i.test(ort)) {

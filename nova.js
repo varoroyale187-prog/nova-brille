@@ -15,9 +15,9 @@ import { schluessel, seal, open } from "./krypto.js";
 import { foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64, unb64 } from "./freihand.js";
 import { Leitung, ROHR } from "./leitung.js";
-import { Direkt } from "./direkt.js";
+import { Direkt, PAUSE_MS } from "./direkt.js";
 import { Handy } from "./handy.js";
-import { wetter, malen as wetterMalen, inWorten } from "./wetter.js";
+import { wetter, wetterDa, malen as wetterMalen, inWorten } from "./wetter.js";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), gehoertEl = $("gehoert");
@@ -234,7 +234,10 @@ const direkt = new Direkt({
   ...(testGoogle ? { url: testGoogle } : {}),
   tonCtx, pcDa: () => pcDa, handyDa, onSpur: merke,
   onGehoert: direktGehoert, onSagt: direktSagt, onSpricht: direktSpricht, onFertig: direktFertig, onWerkzeug: direktWerkzeug,
-  onStand: (steht) => steht && gruss(),
+  // Nur mit eigener Satzende-Meldung lässt sich eine zu frühe Pause wieder zurücknehmen; sonst länger warten
+  onStand: (steht) => { if (steht) { ohr.stilleMs = direkt.manuell ? PAUSE_MS : 650; gruss(); } },
+  // Es war nur eine Denkpause: weiter zuhören
+  onWeiter: () => { clearTimeout(taubTimer); frei.denkt = false; ohr.taub = false; zustand(ruhe()); augen.classList.add("lauscht"); },
 });
 try { direkt.setze(JSON.parse(localStorage.getItem(DIREKT_MERK) || "null")); } catch {}
 
@@ -258,7 +261,10 @@ async function direktHolen() {
   const gut = [a, h].filter((x) => x?.key);
   if (!gut.length) { direktGeholt = 0; return; }
   const q = gut[0], liste = (x) => (Array.isArray(x) ? x : []);
-  const p = { key: q.key, name: q.name || "", stimme: q.stimme || "", fakten: liste(q.fakten), termine: liste(h?.termine), stand: h?.stand || "" };
+  const p = { key: q.key, name: q.name || "", stimme: q.stimme || "", fakten: liste(q.fakten), 
+    // Ist das Handy gerade nicht da, gilt sein letzter Stand weiter
+    termine: h ? liste(h.termine) : liste(direkt.paket?.termine), stand: (h ? h.stand : direkt.paket?.stand) || "",
+    werkzeuge: h ? liste(h.werkzeuge) : liste(direkt.paket?.werkzeuge) };
   const neu = !direkt.paket;
   try { localStorage.setItem(DIREKT_MERK, JSON.stringify(p)); } catch {}
   direkt.setze(p);
@@ -281,7 +287,7 @@ function direktBereit() {
   direkt.halten = direkt.an && document.visibilityState === "visible";
   if (!direkt.an) return;
   // Direkt reicht eine kürzere Pause als Satzende (der Ton ist dann schon bei Google)
-  ohr.stilleMs = 650;
+  ohr.stilleMs = direkt.bereit && direkt.manuell ? PAUSE_MS : 650;
   if (direkt.halten) direkt.verbinden();
   else if (!direkt.zug) direkt.trennen();
 }
@@ -306,9 +312,60 @@ function direktGehoert(text, gemeint, fertig) {
   if (fertig && !frei.denkt && !frei.spricht) {
     karteAus();
     frei.denkt = true;
-    ohr.taub = true;
+    // Noch einen Moment offen lassen: Vielleicht war es nur eine Denkpause und er redet weiter
+    clearTimeout(taubTimer);
+    taubTimer = setTimeout(() => { if (frei.denkt) ohr.taub = true; }, direkt.manuell ? 1300 : 0);
     zustand("denkt", "Nova denkt …");
   }
+  if (fertig) vorgreifen(text);
+}
+
+let taubTimer = null, vorgegriffen = null;
+const ZEIG_CHATS_RX = /(zeig|öffne)[^.]*(nachricht|whatsapp|telegram|discord|instagram|signal)|\bwer\b[^.]*\bgeschrieben|neue nachrichten/i;
+const NICHT_ZEIGEN_RX = /antwort|schreib\b|schick|vorles|lies|verpasst|zusammenfass|\bpc\b/i;
+const WETTER_RX = /wetter|regnet|regen\b|schneit|temperatur|wie (warm|kalt)/i;
+/** Schon am Satz erkennbar, was er sehen will, und die Daten liegen bereit: sofort zeigen, während Google noch antwortet. */
+function vorgreifen(text) {
+  const zug = direkt.zug;
+  if (!zug || vorgegriffen === zug || modus !== "frei") return;
+  if (ZEIG_CHATS_RX.test(text) && !NICHT_ZEIGEN_RX.test(text) && handyDa() && handy.vorrat) {
+    const app = (text.match(/whatsapp|telegram|discord|instagram|signal/i) || [""])[0];
+    const kanaele = ausVorrat(app, "");
+    if (!kanaele.length) return;
+    vorgegriffen = zug;
+    dc.filter = { app, von: "" };
+    handy.sage({ art: "gesehen", app, wer: "" });
+    meldungFenster(false);
+    return discordZeigen({ kanaele });
+  }
+  // Nennt er einen Ort oder Wochentag, muss Google den erst verstehen
+  if (WETTER_RX.test(text) && !/\b(in|von|am|auf|bei|für)\s+(?!morgen|übermorgen|heute|der früh)/i.test(text)) {
+    const w = wetterDa();
+    if (!w) return;
+    vorgegriffen = zug;
+    wetterMalen($("wetter"), w, /übermorgen/i.test(text) ? 2 : /morgen/i.test(text) && !/heute/i.test(text) ? 1 : 0);
+    karteAn("wetter");
+  }
+}
+
+/** Chats aus dem Vorrat vom Handy, gefiltert wie dort (BrilleAnsicht.chats). */
+function ausVorrat(app, von) {
+  const a = app.toLowerCase().trim(), v = von.toLowerCase().trim(), hat = (x, y) => String(x || "").toLowerCase().includes(y);
+  return (handy.vorrat || []).filter((c) => !a || hat(c.app, a))
+    .map((c) => (!v || hat(c.server, v) ? c : { ...c, nachrichten: (c.nachrichten || []).filter((n) => hat(n.wer, v)) })).filter((c) => c.nachrichten?.length);
+}
+
+// Zeiten der letzten Antworten, zum Nachsehen („Nova, warum so langsam?“) und fürs Protokoll am Handy
+const TEMPO = "nova-tempo";
+const sek = (ms) => (ms / 1000).toFixed(1).replace(".", ",");
+const tempoListe = () => { try { return JSON.parse(localStorage.getItem(TEMPO)) || []; } catch { return []; } };
+function tempoMerken(z) {
+  if (!z?.ton) return;
+  const wz = z.werkzeuge.map(([n, ms]) => `${n} ${sek(ms)}`).join(", ");
+  const text = `${sek(z.ton)} s bis zum ersten Ton${z.pause ? ` (davon Pause ${sek(z.pause)})` : " (diktiert)"}, Google ${sek(z.google - z.pause)}${wz ? `, Werkzeug ${wz}` : ""}, ${direkt.modell}`;
+  try { localStorage.setItem(TEMPO, JSON.stringify([...tempoListe(), { ton: z.ton, text }].slice(-10))); } catch {}
+  merke(text);
+  if (handyDa()) handy.sage({ art: "tempo", text });
 }
 
 function direktSagt(text) {
@@ -319,7 +376,9 @@ let gegruesst = false, wegSeit = 0;
 /** Beim Öffnen ein kurzer Gruß mit Stimme, ohne Text. Nur, wenn er nicht schon selbst angefangen hat zu reden. */
 function gruss() {
   if (gegruesst || !frei.wach || modus !== "frei" || frei.denkt || frei.spricht || augen.classList.contains("lauscht") || document.hidden) return;
-  if (direkt.gruss("(Er hat dich gerade auf seiner Brille geöffnet. Begrüß ihn mit höchstens fünf Wörtern, passend zur Uhrzeit, und nenn ihn Chef. Keine Frage, kein Angebot.)")) gegruesst = true;
+  // Wer Nova oft öffnet, will gleich fragen: nur grüßen, wenn das letzte Mal länger her ist
+  try { if (Date.now() - Number(localStorage.getItem("nova-gruss") || 0) < 3 * 3600000) { gegruesst = true; return; } } catch {}
+  if (direkt.gruss("(Er hat dich gerade auf seiner Brille geöffnet. Begrüß ihn mit höchstens fünf Wörtern, passend zur Uhrzeit, und nenn ihn Chef. Keine Frage, kein Angebot.)")) { gegruesst = true; try { localStorage.setItem("nova-gruss", String(Date.now())); } catch {} }
 }
 
 function direktSpricht(an) {
@@ -365,6 +424,7 @@ async function direktFertig(r) {
     return;
   }
   if (r.fehler) return freiAntwort({ fehler: r.fehler });
+  tempoMerken(r.zeit);
   const text = r.antwort || "";
   // Der Browser ließ keinen Ton zu: dann liest die Stimme der Brille vor
   if (r.ohneTon) {
@@ -475,6 +535,18 @@ async function direktWerkzeug(name, args, zug = {}) {
     } catch (e) {
       return `Das Wetter ließ sich nicht holen: ${e?.name === "AbortError" ? "Der Wetterdienst antwortet nicht" : e?.message || e}. Sag ihm in einem kurzen Satz, dass die Karte gerade nicht geht. Wenn du die Google-Suche hast, such das Wetter damit und sag es ihm; sonst erfinde keine Werte.`;
     }
+  }
+  if (name === "tempo_zeigen") {
+    const l = tempoListe();
+    if (!l.length) return "Noch nichts gemessen.";
+    const mitte = l.map((x) => x.ton).sort((a, b) => a - b)[l.length >> 1];
+    return `Typisch ${sek(mitte)} Sekunden. Die letzten: ${l.slice(-3).map((x) => x.text).join("; ")}. Sag ihm nur die typische Zeit und was am längsten gedauert hat.`;
+  }
+  // Kalender, Listen, Musik …: ein Schritt am Handy, ohne zweites Modell
+  if ((direkt.paket?.werkzeuge || []).some((w) => w.name === name)) {
+    if (!handyDa()) return `${HANDY_WEG} Sag ihm das.`;
+    const r = await handy.frage({ art: "werkzeug", name, input: args || {} });
+    return r.weg ? `${HANDY_WEG} Sag ihm das.` : r.fehler || r.antwort || "Erledigt.";
   }
   if (name === "kamera_foto") {
     try {
@@ -677,14 +749,14 @@ const ohr = new Ohr({
   // Der direkte Weg: Der Ton geht schon zu Google, während er noch spricht
   onAnfang: (vorlauf, rate) => {
     frei.direktSatz = false;
-    if (!frei.wach || frei.denkt || frei.spricht || !direkt.an) return;
+    if (!frei.wach || (frei.denkt && !direkt.kannWeiter) || frei.spricht || !direkt.an) return;
     // Nova hat eben gefragt „Soll ich Discord öffnen?“: Das „Ja“ darauf versteht der PC
     if (Date.now() < meldungBis && kneifVon === "pc" && pcDa) return;
     frei.zaehler++;
     frei.direktSatz = true;
     direkt.anfang(vorlauf, rate, Date.now() < frei.folgeBis);
   },
-  onStueck: (block, rate) => { if (frei.direktSatz) direkt.stueck(block, rate); },
+  onStueck: (block, rate, ms) => { if (frei.direktSatz) direkt.stueck(block, rate, ms); },
   onEnde: (gueltig) => {
     frei.direktWar = !!frei.direktSatz;
     if (frei.direktSatz) direkt.ende(gueltig);
@@ -762,7 +834,7 @@ diktat.addEventListener("change", diktatAb);
 // Am PC wird getippt, dort zählt nur Enter.
 diktat.addEventListener("input", () => {
   clearTimeout(diktatTimer);
-  if (!AM_PC) diktatTimer = setTimeout(diktatAb, 1500);
+  if (!AM_PC) diktatTimer = setTimeout(diktatAb, 500);
 });
 
 function schlafen(text = "") {
@@ -937,7 +1009,16 @@ function karteZeigen({ app, oben, unten, knopf, frage = false }) {
 async function chatsHolen({ app = "", von = "" } = {}) {
   const botDabei = pcDa && pcKann.includes("discord") && !von && (!app || /discord/i.test(app));
   if (!handyDa() && !botDabei) return { fehler: handyDa() || !pcDa || (app && !/discord/i.test(app)) ? HANDY_WEG : "Discord ist am PC noch nicht verbunden (Einstellungen, Discord)." };
-  const [h, p] = await Promise.all([handyDa() ? handy.frage({ art: "nachrichten", app, wer: von }) : null, botDabei ? frage({ art: "discord" }) : null]);
+  const vorn = handyDa() && handy.vorrat ? ausVorrat(app, von) : null;
+  if (vorn) handy.sage({ art: "gesehen", app, wer: von });
+  const bot = botDabei ? frage({ art: "discord" }) : null;
+  // Liegt schon etwas bereit, auf den PC nur kurz warten: Kommt er später, frischt die Ansicht sich auf
+  const spaet = vorn?.length && bot ? new Promise((f) => setTimeout(() => f("spaet"), 600)) : null;
+  let [h, p] = await Promise.all([vorn ? { kanaele: vorn } : handyDa() ? handy.frage({ art: "nachrichten", app, wer: von }) : null, spaet ? Promise.race([bot, spaet]) : bot]);
+  if (p === "spaet") {
+    p = null;
+    bot.then((r) => { if (r.discord?.kanaele?.length && modus === "discord" && dc.filter.app === app && dc.filter.von === von) discordZeigen({ kanaele: [...vorn, ...r.discord.kanaele] }); });
+  }
   const kanaele = [...(h?.kanaele || []), ...(p?.discord?.kanaele || [])];
   const fehler = h?.fehler || p?.fehler;
   return !kanaele.length && fehler ? { fehler } : { kanaele };
@@ -1208,6 +1289,22 @@ document.addEventListener("visibilitychange", () => {
 });
 addEventListener("pagehide", () => { ohr.stopp(); direkt.halten = false; direkt.trennen(); });
 
+/** Nova liegt nach dem ersten Öffnen auf der Brille und geht sofort auf. Eine neue Fassung wird im Hintergrund geholt. */
+function appVorhalten() {
+  if (!navigator.serviceWorker || (AM_PC && !params.has("sw"))) return;
+  const gab = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    // Neue Fassung da: gleich nehmen, aber nie mitten ins Gespräch
+    if (!gab) return;
+    const t = setInterval(() => {
+      if (frei.denkt || frei.spricht || direkt.zug || modus !== "frei" || antwortWartet) return;
+      clearInterval(t);
+      location.reload();
+    }, 500);
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
+}
+
 // Meta AI darf Nova fragen, solange diese App vorne ist („Hey Meta, frag Nova …“)
 function werkzeugAnmelden() {
   const mc = document.modelContext || navigator.modelContext;
@@ -1247,7 +1344,9 @@ function werkzeugAnmelden() {
   k = await schluessel(token);
   direktBereit();
   verbinden();
-  handy = new Handy({ token, base: rohr, onMeldung: meldung, onSpur: merke, onDa: (da, info) => {
+  handy = new Handy({ token, base: rohr, onMeldung: meldung,
+    // Neue Chats vom Handy, und die Nachrichten sind gerade offen: gleich auffrischen
+    onSchub: () => { if (modus === "discord" && !dc.laedt) discordOeffnen(true); }, onSpur: merke, onDa: (da, info) => {
     if (!da) return;
     // War vorher niemand da, steht vielleicht noch „Nova am PC antwortet nicht“ im Display
     if (verbindungsHinweis) { verbindungsHinweis = false; hinweis(""); if (!frei.denkt && !frei.spricht) zustand(ruhe()); }
@@ -1257,6 +1356,9 @@ function werkzeugAnmelden() {
   } });
   handy.start();
   werkzeugAnmelden();
+  // Das Wetter schon mal holen, dann steht die Karte sofort da (höchstens alle 15 Minuten neu)
+  appVorhalten();
+  setTimeout(() => { if (direkt.an && !document.hidden) wetter().catch(() => {}); }, 2500);
   window.__nova = {
     fragen,
     spur: () => spur.slice(),
