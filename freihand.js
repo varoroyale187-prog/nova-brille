@@ -59,8 +59,8 @@ export function auf16k(samples, rate) {
 export class Ohr {
   // onAnfang(vorlauf, rate), onStueck(block, rate), onEnde(gueltig): derselbe Satz laufend, während er spricht
   // (für den direkten Weg zu Google: Die Antwort kann schon entstehen, bevor der Satz fertig verpackt wäre).
-  constructor({ onSatz, onSpricht = () => {}, onAnfang = () => {}, onStueck = () => {}, onEnde = () => {}, stilleMs = 900, maxMs = 15000, minMs = 300 } = {}) {
-    Object.assign(this, { onSatz, onSpricht, onAnfang, onStueck, onEnde, stilleMs, maxMs, minMs });
+  constructor({ onSatz, onSpricht = () => {}, onAnfang = () => {}, onStueck = () => {}, onEnde = () => {}, onWeg = () => {}, stilleMs = 900, maxMs = 15000, minMs = 300 } = {}) {
+    Object.assign(this, { onSatz, onSpricht, onAnfang, onStueck, onEnde, onWeg, stilleMs, maxMs, minMs });
     this.taub = false;
     this.ctx = null;
     this.stream = null;
@@ -135,7 +135,13 @@ export class Ohr {
     };
     quelle.connect(proc);
     proc.connect(ctx.destination); // nötig, damit der Knoten läuft; er gibt nur Stille aus
-    stream.getTracks().forEach((t) => t.addEventListener("ended", () => this.stopp()));
+    stream.getTracks().forEach((t) => t.addEventListener("ended", () => {
+      // Das Mikrofon wurde uns weggenommen (Anruf, andere App): die Seite holt es sich wieder
+      if (this.stream !== stream) return;
+      this.stopp();
+      this.onWeg();
+    }));
+    ctx.onstatechange = () => { if (this.ctx === ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); };
     this._aus = () => {
       proc.onaudioprocess = null; proc.disconnect(); quelle.disconnect();
       if (spricht) { spricht = false; this.onEnde(false); }

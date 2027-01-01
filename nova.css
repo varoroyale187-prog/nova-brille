@@ -20,7 +20,6 @@ html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overfl
 #diktatform[hidden] { display: none; }
 #diktat { width: 100%; height: 100%; padding: 0; background: transparent; border: 0; outline: none; color: transparent; caret-color: transparent; font: inherit; cursor: pointer; }
 #diktat::selection { background: transparent; }
-body[data-modus="tasten"] #diktatform { display: none; }
 #augenknopf { flex: none; background: none; border: 0; border-radius: 40px; padding: 6px 26px; }
 #augen { display: flex; gap: 34px; height: 72px; align-items: center; }
 #augen i { display: block; width: 32px; height: 66px; border-radius: 15px; background: #7fe8ff; transition: height .18s ease, background .3s, width .18s ease; }
@@ -30,7 +29,6 @@ body[data-modus="tasten"] #diktatform { display: none; }
 #augen.spricht i { animation: sprechen .5s ease-in-out infinite alternate; }
 #augen.weg i, #augen.schlaeft i { background: #3a5560; height: 12px; border-radius: 6px; }
 #augen.fehler i { background: #ffc56b; }
-#augen.hoert i { background: #ff8fa3; animation: none; }
 #augen.ruhig.lauscht i { background: #c9f6ff; animation: none; }
 #augen.horcht i { animation: horchen .5s ease-out; }
 @keyframes blinzeln { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
@@ -45,8 +43,11 @@ body[data-modus="frei"] #augen i { width: 66px; height: 150px; border-radius: 30
 body[data-modus="frei"] #augen.denkt i { height: 50px; border-radius: 24px; }
 body[data-modus="frei"] #augen.weg i, body[data-modus="frei"] #augen.schlaeft i { height: 16px; border-radius: 8px; }
 body[data-modus="frei"] #augen.ruhig.lauscht i { height: 160px; }
-body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { display: none; }
-#untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 18px; font-size: 23px; line-height: 1.3; color: var(--text2); text-align: center; overflow-wrap: anywhere; }
+/* Seine eigenen Worte: kleiner und matter, Novas Antwort steht hell darunter */
+#gehoert { flex: none; width: 100%; min-height: 28px; max-height: 82px; overflow: hidden; margin-top: 16px; font-size: 21px; line-height: 1.3; color: var(--text3); text-align: center; overflow-wrap: anywhere; }
+#gehoert.fremd { opacity: .6; }
+body[data-karte] #gehoert { display: none; }
+#untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 8px; font-size: 23px; line-height: 1.3; color: var(--text2); text-align: center; overflow-wrap: anywhere; }
 #untertitel.leise { color: var(--text3); font-size: 21px; }
 /* Novas Meldung als Glas-Karte */
 #karte { flex: none; display: flex; align-items: center; gap: 16px; width: 100%; max-width: 500px; margin-top: 18px; padding: 14px 22px 14px 14px; border: 2px solid transparent; border-radius: 48px; background: var(--glas); box-shadow: inset 0 0 14px 1px #ffffff1f; animation: kommt .5s cubic-bezier(.2,.8,.3,1); }
@@ -62,9 +63,6 @@ body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { displa
 .f4 { background: linear-gradient(160deg, #26a756, #13562c); } .f5 { background: linear-gradient(160deg, #089dd0, #04526d); }
 .f6 { background: linear-gradient(160deg, #c58600, #674600); } .f7 { background: linear-gradient(160deg, #ff5668, #862d37); }
 @keyframes kommt { from { opacity: 0; transform: translateY(18px) scale(.97); } }
-#leiste { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 14px; opacity: 0; }
-#leiste:focus-within { opacity: 1; }
-#leiste button[hidden] { display: none; }
 #augenknopf:focus { outline: none; }
 
 /* Wetter-Karte: die Augen rücken klein nach oben, darunter das Glas */
@@ -99,32 +97,15 @@ body[data-karte="wetter"][data-modus="frei"] #augen i { width: 27px; height: 58p
 body[data-karte="wetter"][data-modus="frei"] #augen.denkt i { height: 20px; border-radius: 10px; }
 body[data-karte="wetter"] #untertitel { order: 2; margin-top: 10px; min-height: 0; max-height: 60px; }
 
-/* Tasten-Ansicht */
-body[data-modus="tasten"] :is(#untertitel, #leiste) { display: none; }
-body[data-modus="tasten"] #augenknopf { pointer-events: none; }
-#status { font-size: 20px; color: var(--text2); min-height: 26px; flex: none; }
-#frage { font-size: 21px; color: var(--text3); max-height: 52px; overflow: hidden; text-align: center; flex: none; }
-#antwort { flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; font-size: 28px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
-
-#form { width: 100%; flex: none; }
-#eingabe { width: 100%; font: inherit; font-size: 24px; color: var(--text); background: var(--glas-tief); border: 2px solid transparent; border-radius: 999px; padding: 13px 26px; outline: none; }
-#eingabe::placeholder { color: var(--text3); }
-#knoepfe { display: flex; gap: 10px; width: 100%; flex: none; }
-#knoepfe button, #leiste button { font: inherit; font-size: 20px; font-weight: 600; white-space: nowrap; color: var(--text); background: var(--glas); border: 2px solid transparent; border-radius: 999px; padding: 12px 10px; }
-#knoepfe button { flex: 1; }
-#leiste button { flex: none; padding: 12px 34px; }
-#knoepfe button:disabled { color: #8d929d; background: var(--glas-tief); }
-#knoepfe button:focus, #leiste button:focus { background: var(--glas-hell); box-shadow: inset 0 0 12px 2px #ffffff40, 0 0 18px #ffffff26; outline: none; }
-#eingabe:focus { background: var(--glas); box-shadow: 0 0 0 2px #ffffffb3; outline: none; }
-#knoepfe button.an { color: #fff; background: linear-gradient(155deg, #ff5668, #862d37) padding-box, linear-gradient(155deg, #fff, #ffffff40) border-box; }
 /* Discord-Ansicht: ein Kanal füllt das Display, die neueste Nachricht steht unten */
 #discord { display: none; flex: 1 1 0; min-height: 0; width: 100%; flex-direction: column; gap: 8px; }
 body[data-modus="discord"] #discord { display: flex; }
-body[data-modus="discord"] :is(#augenfeld, #untertitel, #leiste, #status, #frage, #antwort, #form, #knoepfe) { display: none; }
+body[data-modus="discord"] :is(#augenfeld, #gehoert, #untertitel) { display: none; }
 body[data-modus="discord"] #app { padding: 20px 24px 0; align-items: stretch; gap: 0; }
 body:not([data-modus="frei"]) #karte { display: none; }
 #dkopfzeile { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 24px 10px 10px; border: 2px solid transparent; border-radius: 48px; background: var(--glas); box-shadow: inset 0 0 14px 1px #ffffff1a; }
-#dsymbol { flex: none; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; font-size: 28px; font-weight: 600; color: #fff; background: linear-gradient(160deg, #6f8aff, #3c4a8c); box-shadow: inset 0 0 0 2px #ffffff4d, inset 0 8px 14px -6px #ffffff80; }
+.logo { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: #fff; background: linear-gradient(160deg, #7983f5, #4752c4); box-shadow: inset 0 0 0 2px #ffffff4d, inset 0 8px 14px -6px #ffffff80; }
+.logo svg { width: 34px; height: 34px; }
 #dtitel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #dkopf, #dserver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #dkopf { font-size: 25px; font-weight: 600; line-height: 1.25; color: var(--text); }

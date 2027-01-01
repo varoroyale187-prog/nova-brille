@@ -38,16 +38,16 @@ const pcm16 = (f) => {
 function anweisung(p, pcDa) {
   const jetzt = new Date().toLocaleString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const fakten = (p.fakten || []).filter(Boolean).slice(-60);
-  return `Du bist Nova, der persönliche Assistent von ${p.name || "ihm"}, wie Jarvis: locker, warm, schlagfertig, ehrlich. ` +
+  return `Du bist Nova, der persönliche Assistent von ${p.name || "ihm"}, wie Jarvis: locker, warm, schlagfertig, ehrlich. Sprich ihn mit „Chef“ an, aber nicht in jedem Satz. ` +
     `Du läufst gerade auf seiner Brille (Meta Ray-Ban Display): Er hört dich über die Brille und sieht deine Worte klein im Display. ` +
     `Sprich IMMER Deutsch, natürlich wie ein Mensch: kurze Sätze, keine Aufzählungen, keine Emojis oder Sternchen. ` +
     `Antworte sofort und kurz (1 bis 2 Sätze), außer er will mehr. Er lebt in Südtirol (Italien). Jetzt ist ${jetzt}. ` +
-    `Fragen zu Wissen, Welt, Rechnen, Übersetzen, Erklärungen beantwortest du SELBST. ` +
+    `Alles, was man mit Nachdenken, Wissen oder einer Websuche beantworten kann (Fragen, Rechnen, Übersetzen, Erklärungen, Ideen, Texte), beantwortest du SELBST und sofort, nie über den PC. ` +
     `Alles, was an seinem PC passiert oder dort gespeichert ist (Programme, Musik, Dateien, sein Kalender und seine Termine, Notizen, ` +
     `etwas merken, Discord, Nachrichten schreiben, Finanzen), machst du mit dem Werkzeug nova_auftrag: Gib seinen Wunsch als ganzen Satz weiter ` +
-    `und sag danach kurz das Ergebnis. Meldet das Werkzeug, dass der PC aus ist, sag ihm das ehrlich und erfinde nichts. ` +
+    `und sag danach kurz das Ergebnis. Meldet das Werkzeug, dass der PC aus ist, sag ihm das ehrlich und erfinde nichts. Frag ihn nie, welche KI oder welches Abo benutzt werden soll. ` +
     `Will er wissen, was er vor sich hat („was siehst du“, „was steht da“, „was ist das“), ruf kamera_foto auf und beschreibe dann das Bild. ` +
-    `WICHTIG: Antworte NUR, wenn er „Nova“ sagt oder auf etwas antwortet, das du gerade gesagt hast. Redet er mit jemand anderem, ` +
+    `WICHTIG: Antworte NUR, wenn er „Nova“ sagt oder auf eine Frage antwortet, die du ihm gerade gestellt hast. Redet er mit jemand anderem, ` +
     `telefoniert er, läuft ein Video oder Musik, dann sag ausschließlich das eine Wort „still“. Im Zweifel: „still“. ` +
     `Getippte oder diktierte Fragen sind immer an dich gerichtet. ` +
     `Er spricht immer Deutsch (manchmal Südtiroler Dialekt), nie eine andere Sprache.` +
@@ -85,7 +85,6 @@ export class Direkt {
     this.manuell = false;
     this.zuletzt = 0;
     this.modell = "";
-    this.leise = false;       // true = kein Ton, nur Text (Tasten-Ansicht mit „Ton: aus“)
     this.halten = false;      // true = Verbindung offen halten (App ist vorne), damit die erste Frage nicht wartet
     this.taubheit = 0;        // wie oft hintereinander gar nichts zurückkam
     try {
@@ -247,7 +246,7 @@ export class Direkt {
     if (!z) return;
     if (z.fertig && !z.zuEnde && !z.wartet && this.ws) this.#nachlaufAn();
     if (z.resolve) z.resolve({ fehler: text });
-    this.onFertig(z.darf || z.resolve ? { fehler: text } : { ignoriert: true });
+    this.onFertig((z.darf || z.resolve) && !z.gruss ? { fehler: text } : { ignoriert: true });
   }
 
   // Nachlauf: Google schuldet noch den Rest (oder den Abschluss) einer Antwort, die keiner mehr hören will.
@@ -314,7 +313,7 @@ export class Direkt {
     const alt = this.zug;
     // Google arbeitet noch am vorigen Satz (die Antwort ist unterwegs): diesen hier erst sammeln. Wird der vorige
     // beantwortet, verfällt er; war der vorige nicht an Nova gerichtet, geht dieser danach los.
-    if (alt && alt.fertig && !alt.zuEnde && !alt.verworfen && this.manuell && Date.now() - (alt.endeAm || 0) < 4000) {
+    if (alt && !alt.gruss && alt.fertig && !alt.zuEnde && !alt.verworfen && this.manuell && Date.now() - (alt.endeAm || 0) < 4000) {
       this.halt = { gemeint: !!gemeint, stuecke: vorlauf.map((b) => this.#ton(b, rate)), ende: null };
       clearTimeout(this.haltTimer);
       this.haltTimer = setTimeout(() => {
@@ -369,7 +368,7 @@ export class Direkt {
     }, ms);
   }
 
-  // ---- Eingabe: Text (Diktat, Tasten, Meta AI) ----
+  // ---- Eingabe: Text (Diktat, Meta AI) ----
 
   /** → Promise<{antwort, ohneTon} | {fehler}> */
   text(t) {
@@ -386,18 +385,16 @@ export class Direkt {
     });
   }
 
-  /** Eine fertige Aufnahme (16 kHz, 16 Bit, mono, ohne Kopf) als Frage. → Promise wie text() */
-  sprache(pcm) {
-    return new Promise((resolve) => {
-      if (!this.an) return resolve({ fehler: this.kaputt || "Der direkte Weg ist nicht eingerichtet." });
-      this.halt = null;
-      const z = this.#neuerZug(true);
-      z.resolve = resolve;
-      this.#roh("@anfang");
-      // in Stücken von 100 ms, wie Google es empfiehlt
-      for (let i = 0; i < pcm.length; i += 3200) this.#sende({ realtimeInput: { audio: { data: b64(pcm.subarray(i, i + 3200)), mimeType: "audio/pcm;rate=16000" } } });
-      this.ende(true);
-    });
+  /** Nova begrüßt ihn beim Öffnen. Fängt er selbst an zu reden, geht das vor (siehe anfang). */
+  gruss(t) {
+    if (!this.an || !this.bereit || this.zug || this.nachlauf) return false;
+    const z = this.#neuerZug(true, t);
+    z.gruss = true;
+    z.fertig = true;
+    z.endeAm = Date.now();
+    this.#sende({ realtimeInput: { text: t } });
+    this.#wache(z, 10000);
+    return true;
   }
 
   /** Ein Bild der Brillen-Kamera (JPEG, base64) für die laufende oder nächste Frage. */
@@ -433,7 +430,6 @@ export class Direkt {
 
   async #spiel(daten, z) {
     if (this.zug !== z || z.verworfen) return;
-    if (this.leise) return;
     const ctx = await this.tonCtx();
     if (this.zug !== z || z.verworfen) return;
     // Kein Ton möglich (der Browser will erst eine Berührung): Der Text kommt trotzdem, die Seite liest ihn dann vor
@@ -516,7 +512,7 @@ export class Direkt {
       else z.puffer.push(p.inlineData.data);
     }
     this.#pruefe();
-    if (z.darf && z.frei && !z.verworfen && sc.outputTranscription?.text) this.onSagt(z.sagt.trim().replace(/\s+/g, " "));
+    if (z.darf && z.frei && !z.verworfen && sc.outputTranscription?.text && !z.gruss) this.onSagt(z.sagt.trim().replace(/\s+/g, " "));
     if (sc.turnComplete) {
       // Der einzeln nachgekommene Abschluss einer abgebrochenen Antwort (siehe Nachlauf)
       if (!z.hatAusgabe && Date.now() < (this.schluck || 0)) { this.schluck = 0; return; }
@@ -536,15 +532,9 @@ export class Direkt {
     this.zug = null;
     this.zuletzt = Date.now();
     const antwort = z.sagt.trim().replace(/\s+/g, " ");
-    const r = z.verworfen || !z.darf || !z.frei ? { ignoriert: true } : { antwort, gehoert: z.gehoert.trim(), ...(z.ohneTon ? { ohneTon: true } : {}) };
+    const r = z.verworfen || !z.darf || !z.frei ? { ignoriert: true } : { antwort, gehoert: z.gehoert.trim(), ...(z.ohneTon ? { ohneTon: true } : {}), ...(z.gruss ? { gruss: true } : {}) };
     // Eine getippte Frage bekommt immer eine Antwort (auch wenn das Modell „still“ sagte)
     const leer = { fehler: "Nova hat dazu nichts gesagt. Nochmal?" };
-    // Eine Aufnahme über den Knopf „Sprechen“ ist immer an Nova gerichtet, auch ohne ihren Namen. Hat das Modell
-    // sie trotzdem für fremdes Gerede gehalten („still“), geht dasselbe noch einmal als getippte Frage hin.
-    if (z.resolve && !z.text && r.ignoriert && z.gehoert.trim() && this.an) {
-      this.halt = null;
-      return void this.text(z.gehoert.trim()).then(z.resolve);
-    }
     if (z.resolve) z.resolve(r.ignoriert ? leer : r);
     this.onFertig(z.resolve && r.ignoriert ? leer : r);
     const h = this.halt;
