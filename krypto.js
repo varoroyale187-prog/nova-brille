@@ -2,7 +2,13 @@
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 const sha = (s) => crypto.subtle.digest("SHA-256", enc.encode(s));
-const b64 = (u8) => btoa(String.fromCharCode(...u8));
+// In Stücken: Ein großes Feld auf einmal (…u8) sprengt ab etwa 120 000 Bytes den Aufrufstapel des Browsers
+// („Maximum call stack size exceeded“), also bei jedem längeren Satz oder Foto.
+const b64 = (u8) => {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x2000) s += String.fromCharCode(...u8.subarray(i, i + 0x2000));
+  return btoa(s);
+};
 const unb64 = (s) => Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0));
 
 /** {frageTopic, antwortTopic, key (CryptoKey), keyHex} aus dem Brillen-Schlüssel. */

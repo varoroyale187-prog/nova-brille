@@ -6,7 +6,7 @@ export const ULAW_RATE = 16000;
 
 export const b64 = (u8) => {
   let s = "";
-  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  for (let i = 0; i < u8.length; i += 0x2000) s += String.fromCharCode(...u8.subarray(i, i + 0x2000));
   return btoa(s);
 };
 export const unb64 = (s) => Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0));

@@ -143,23 +143,30 @@ function still() {
 
 // ---------- Briefkasten ----------
 
-async function senden(nachricht) {
-  const id = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 20);
+const neueId = () => (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 20);
+
+/** Schickt eine Nachricht an den PC. Wer auf die Antwort wartet, merkt sich die `id` VOR dem Senden:
+ *  Die Antwort kann schneller da sein als die Bestätigung des Briefkastens. */
+async function senden(nachricht, id = neueId()) {
   const body = JSON.stringify({ id, zeit: Math.floor(Date.now() / 1000), ...nachricht });
   const r = await fetch(`${base}/${k.frageTopic}`, { method: "POST", body: await seal(k.key, body) });
-  if (!r.ok) throw new Error(`Briefkasten ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`Briefkasten ${r.status}`), { status: r.status });
   return id;
+}
+
+/** Warum das Abschicken nicht ging, ehrlich und kurz (nicht alles ist „kein Internet“). */
+function sendeGrund(e) {
+  if (e?.status === 429) return "Der Briefkasten nimmt gerade nichts mehr an (zu viele Nachrichten). Später nochmal.";
+  if (e?.status === 413 || e?.status === 507) return "Das war zu groß für den Briefkasten. Kürzer sprechen.";
+  if (e?.status) return `Der Briefkasten meldet Fehler ${e.status}.`;
+  if (e instanceof TypeError) return "Kein Internet (Briefkasten nicht erreichbar)";
+  return `Fehler in der Brillen-App: ${e?.message || e}`;
 }
 
 /** Fragt Nova und wartet auf die Antwort. → {antwort, ton, ton_art} oder {fehler} */
 function frage(nachricht) {
   return new Promise(async (resolve) => {
-    let id;
-    try {
-      id = await senden({ art: "frage", ...nachricht });
-    } catch (e) {
-      return resolve({ fehler: "Keine Internetverbindung zum Briefkasten." });
-    }
+    const id = neueId();
     const eintrag = { resolve, timer: null };
     // Ohne „angekommen“ nach 12 s läuft Nova am PC vermutlich nicht
     eintrag.timer = setTimeout(() => {
@@ -168,6 +175,13 @@ function frage(nachricht) {
       resolve({ fehler: "Nova am PC antwortet nicht. Läuft Nova und hat der PC Internet?" });
     }, 12000);
     offen.set(id, eintrag);
+    try {
+      await senden({ art: "frage", ...nachricht }, id);
+    } catch (e) {
+      clearTimeout(eintrag.timer);
+      offen.delete(id);
+      resolve({ fehler: sendeGrund(e) });
+    }
   });
 }
 
@@ -199,6 +213,7 @@ async function nachricht(rohtext) {
   try { m = JSON.parse(klar); } catch { return; }
   if (m.typ === "da") {
     pcDa = true;
+    clearTimeout(halloTimer);
     pcKann = Array.isArray(m.kann) ? m.kann : [];
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
@@ -257,6 +272,7 @@ function abonnieren() {
   return es;
 }
 
+let halloTimer = null;
 async function hallo() {
   if (offen.size || frei.denkt || frei.spricht) return;
   zustand(ruhe(), "suche Nova am PC …");
@@ -265,11 +281,25 @@ async function hallo() {
     zustand("weg", text);
     if (modus === "frei") { verbindungsHinweis = true; hinweis(text); }
   };
-  const id = await senden({ art: "hallo" }).catch(() => null);
-  if (!id) return weg("Kein Internet");
+  const id = neueId();
   const e = { resolve: () => {}, timer: null };
-  e.timer = setTimeout(() => { offen.delete(id); weg("Nova am PC ist aus"); }, 10000);
+  e.timer = setTimeout(() => {
+    offen.delete(id);
+    weg("Nova am PC ist aus");
+    // Später nochmal anklopfen: Nova am PC kann inzwischen gestartet sein
+    clearTimeout(halloTimer);
+    halloTimer = setTimeout(() => { if (!pcDa && !document.hidden) hallo(); }, 20000);
+  }, 10000);
   offen.set(id, e);
+  try {
+    await senden({ art: "hallo" }, id);
+  } catch (err) {
+    clearTimeout(e.timer);
+    offen.delete(id);
+    weg(sendeGrund(err));
+    clearTimeout(halloTimer);
+    halloTimer = setTimeout(() => { if (!pcDa && !document.hidden) hallo(); }, 20000);
+  }
 }
 
 // ---------- Freihändig: nur die Augen, „Hey Nova …“ ----------
@@ -322,18 +352,21 @@ async function satz(samples, rate) {
   frei.gesendet.push(jetzt);
   frei.zaehler++;
   for (const [id, t] of frei.weck) if (jetzt - t > 120000) frei.weck.delete(id);
+  const id = neueId();
+  frei.weck.set(id, jetzt);
   try {
     const ulaw = b64(ulawEncode(auf16k(samples, rate)));
-    const id = await senden({ art: "frage", weck: true, folge: (frei.begonnen || jetzt) < frei.folgeBis, ton: true, ulaw });
-    frei.weck.set(id, jetzt);
-  } catch {
-    hinweis("Kein Internet", 4000);
+    await senden({ art: "frage", weck: true, folge: (frei.begonnen || jetzt) < frei.folgeBis, ton: true, ulaw }, id);
+  } catch (e) {
+    frei.weck.delete(id);
+    hinweis(sendeGrund(e), 6000);
   }
 }
 
 /** Antworten des PCs auf gehörte Sätze. true = war eine davon. */
 function freiNachricht(m) {
   if (!frei.weck.has(m.id)) return false;
+  pcDa = true;
   if (m.typ === "ja") {
     // Nur „Hey Nova“: aufhorchen, der nächste Satz gilt ohne Anrede
     frei.weck.delete(m.id);
