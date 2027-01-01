@@ -1,11 +1,11 @@
 # Nova auf der Meta Ray-Ban Display
 
-So läuft es (ab 0.67.4): Du öffnest Nova auf der Brille und siehst nur seine Augen. Du sagst „Hey Nova, …“, die Brille schickt das Gesprochene verschlüsselt über das Internet an Nova auf deinem PC, und Nova antwortet mit seiner Stimme. Der Text steht dabei kurz klein unter den Augen.
+So läuft es (ab 0.67.5): Du öffnest Nova auf der Brille und siehst nur seine Augen. Du sagst „Hey Nova, …“, die Brille schickt das Gesprochene verschlüsselt über das Internet an Nova auf deinem PC, und Nova antwortet mit seiner Stimme. Der Text steht dabei kurz klein unter den Augen.
 
 Nova am PC muss laufen und Internet haben. Die Brille braucht Internet über dein Handy.
 
-## 1. Nova am PC aktualisieren (ab 0.67.4)
-`Nova_0.67.4_PC.zip` installieren wie immer. Die Nur-Augen-Ansicht braucht mindestens diese Version am PC.
+## 1. Nova am PC aktualisieren (ab 0.67.5)
+`Nova_0.67.5_PC.zip` installieren wie immer. Die Brille braucht mindestens diese Version am PC: Ältere Versionen reden über einen Dienst (ntfy.sh), der Webseiten wie die Brillen-App seit dem 16.12.2026 aussperrt. Mit einer älteren Version steht im Display „Nova am PC antwortet nicht. Läuft dort Nova 0.67.5 oder neuer?“.
 
 ## 2. Brillen-Link holen
 In Nova: **Einstellungen → Brille (Meta Ray-Ban Display) → „Brillen-Link kopieren“**.
@@ -61,17 +61,18 @@ Danach die Meta-AI-App ganz schließen und neu öffnen, die Brille neu starten.
 - Nova hört nur, solange die App auf der Brille offen und vorne ist. Ein Weckwort bei geschlossener App geht nicht, dort gilt weiter nur „Hey Meta“.
 - Das Mikrofon geht nur mit Metas Entwicklermodus (geprüftes Entwicklerkonto + dein Meta-Konto als Testkonto „Connected“). Ohne ihn steht im Display, dass Meta es nicht freigibt; die Tasten-Ansicht mit Diktat geht trotzdem.
 - Solange die Augen offen sind, geht **jeder Satz, den das Mikrofon hört**, verschlüsselt an deinen PC. Dort macht Novas Spracherkennung Text daraus (derselbe Dienst wie am PC) und prüft, ob „Nova“ gemeint war. Ist Nova nicht gemeint, passiert nichts und nichts wird gespeichert. Wenn du das nicht willst: kneifen, Augen zu.
-- Der kostenlose Briefkasten (ntfy.sh) erlaubt nur wenige hundert Nachrichten am Tag. Wird um dich herum lange geredet, ohne dass Nova gemeint ist, schließt Nova nach 15 Sätzen in 5 Minuten von selbst die Augen. Einmal kneifen weckt ihn wieder.
+- Wird um dich herum lange geredet, ohne dass Nova gemeint ist, schließt Nova nach 15 Sätzen in 5 Minuten von selbst die Augen (jeder Satz geht sonst an den PC, das kostet Akku und Datenvolumen). Einmal kneifen weckt ihn wieder.
+- Die Leitung zwischen Brille und PC läuft über den kostenlosen Dienst ppng.io (ein „Piping Server“, gemacht für Übertragungen zwischen zwei Geräten). Er speichert nichts und sieht nur Verschlüsseltes, gibt aber keine Garantie, dass er immer erreichbar ist. Fällt er aus, steht im Display „Der Dienst für die Leitung zum PC (ppng.io) ist von hier nicht erreichbar“.
 - Nova antwortet nicht sofort: Satz zu Ende, hochladen, verstehen, antworten, Stimme zurückschicken. Rechne mit ein paar Sekunden.
 - Foto und Ton gehen verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
 - Kommt Novas eigene Stimme nicht durch (zu lang oder Sprachdienst aus), liest die Brille mit ihrer eingebauten Stimme vor. Ob die Deutsch gut kann, ist noch nicht getestet.
 - Antworten sind kurz gehalten (höchstens etwa 1500 Zeichen).
-- Stand 1.1.2027: im Test-Browser mit Test-Mikrofon geprüft, auf der echten Brille noch nicht.
+- Stand 1.1.2027: im Test-Browser mit Test-Mikrofon geprüft, und zwar über den echten Dienst ppng.io. Auf der echten Brille noch nicht.
 
 ## Wie es geschützt ist
 - Die Brillen-Seite liegt öffentlich im Netz, enthält aber keinen Schlüssel. Der Schlüssel steht nur hinter `#` in deinem Link; dieser Teil geht nie an einen Server.
-- Fragen und Antworten laufen verschlüsselt (AES-256) über einen geheimen Briefkasten bei ntfy.sh. ntfy sieht nur Datenmüll.
+- Fragen und Antworten laufen verschlüsselt (AES-256) über geheime Pfade beim Dienst ppng.io. Der Dienst reicht sie nur durch, speichert nichts und sieht nur Datenmüll.
 - Der Brillen-Schlüssel ist ein eigener: Er öffnet nicht die Handy-Verbindung und nicht das Finanz-Cockpit.
-- Alte oder doppelt eingeworfene Nachrichten ignoriert Nova und meldet sie der Wache. Bei Sicherheitssperre am PC antwortet Nova der Brille nicht.
+- Alte oder wiederholte Nachrichten ignoriert Nova und meldet sie der Wache. Bei Sicherheitssperre am PC antwortet Nova der Brille nicht.
 - Meta kennt den Link, weil du ihn in der Meta-AI-App einträgst. Wer ihn hat, kann Nova Fragen schicken.
 - Was die Brille fragt, darf Nova so erledigen, als würdest du es am PC sagen. Deshalb: Link wie ein Passwort behandeln.

@@ -1,11 +1,12 @@
 // Nova auf der Meta Ray-Ban Display.
-// Die Brille wirft Fragen verschlüsselt in einen geheimen Briefkasten bei ntfy.sh, Nova am PC holt sie dort ab
-// und antwortet in einen zweiten. Der Schlüssel steht nur hinter # im Link (geht nie an einen Server).
+// Die Brille schickt Fragen verschlüsselt durch ein „Rohr“ (leitung.js) zu Nova am PC, die Antworten kommen
+// durch ein zweites zurück. Der Schlüssel steht nur hinter # im Link (geht nie an einen Server).
 //
 // Zwei Ansichten: „frei“ (nur die Augen, das Mikrofon hört zu, „Hey Nova …“) und „tasten“ (Eingabefeld, Knöpfe).
 import { schluessel, seal, open } from "./krypto.js";
 import { sprachAufnahme, foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64 } from "./freihand.js";
+import { Leitung, ROHR } from "./leitung.js";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), tastenknopf = $("tastenknopf");
@@ -19,7 +20,18 @@ try {
   if (token) localStorage.setItem("nova-k", token);
   else token = localStorage.getItem("nova-k") || "";
 } catch {}
-const base = (params.get("n") || "https://ntfy.sh").replace(/\/$/, "");
+// Adresse des Rohr-Dienstes (nur für Tests eine andere)
+const rohr = (params.get("r") || ROHR).replace(/\/$/, "");
+// Jede offene App hat ihren eigenen Antwort-Pfad („ich“). Nach einem Abriss zieht sie auf einen frischen um
+// und sagt dem PC beim nächsten „hallo“, wie sie vorher hieß (der alte Pfad kann beim Dienst noch besetzt sein).
+const zufall = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+let ich = zufall(), vorher = "";
+let leitung = null;
+let zuletztGehoert = 0;
+// Die letzten Ereignisse auf der Leitung (nur zum Nachsehen bei Fehlern, verlässt die Brille nie)
+const spur = [];
+const merke = (was) => { spur.push(`${(performance.now() / 1000).toFixed(1)} ${was}`); if (spur.length > 60) spur.shift(); };
+const PC_AUS = "Nova am PC antwortet nicht. Läuft dort Nova 0.67.5 oder neuer?";
 let vorlesen = true;
 try { vorlesen = localStorage.getItem("nova-vorlesen") !== "0"; } catch {}
 
@@ -28,7 +40,7 @@ let k = null;
 let pcDa = false;
 // Was Nova am PC versteht („weck“ = gehörte Sätze mit „Hey Nova“, ab 0.67.4)
 let pcKann = [];
-const ALT_HINWEIS = "Nova am PC ist zu alt für „Hey Nova“. Bitte Nova 0.67.4 installieren. Nach unten geht es zu den Tasten.";
+const ALT_HINWEIS = "Nova am PC ist zu alt für „Hey Nova“. Bitte Nova 0.67.5 installieren. Nach unten geht es zu den Tasten.";
 const pcZuAlt = () => pcDa && !pcKann.includes("weck");
 const offen = new Map(); // id → {resolve, timer}: Fragen, die auf Antwort warten
 
@@ -145,45 +157,47 @@ function still() {
   try { speechSynthesis.cancel(); } catch {}
 }
 
-// ---------- Briefkasten ----------
+// ---------- Leitung zum PC ----------
 
 const neueId = () => (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 20);
 
-/** Schickt eine Nachricht an den PC. Wer auf die Antwort wartet, merkt sich die `id` VOR dem Senden:
- *  Die Antwort kann schneller da sein als die Bestätigung des Briefkastens. */
+/** Schickt eine Nachricht an den PC und kommt zurück, sobald der PC sie abgeholt hat.
+ *  Wer auf die Antwort wartet, merkt sich die `id` VOR dem Senden: Die Antwort kann sehr schnell da sein.
+ *  „von“ sagt dem PC, auf welchem Pfad diese App ihre Antworten abholt. */
 async function senden(nachricht, id = neueId()) {
-  const body = JSON.stringify({ id, zeit: Math.floor(Date.now() / 1000), ...nachricht });
+  const body = JSON.stringify({ id, zeit: Math.floor(Date.now() / 1000), von: ich, ...nachricht });
   const verpackt = await seal(k.key, body);
-  let r;
+  // Nur was die Leitung meldet, ist ein Netzfehler. Verpacken usw. soll nicht als „kein Internet“ erscheinen.
+  const was = `${nachricht.art}${nachricht.weck ? " (Satz)" : ""} ${id.slice(0, 4)}`;
   try {
-    r = await fetch(`${base}/${k.frageTopic}`, { method: "POST", body: verpackt });
+    await leitung.senden(verpackt);
+    merke(`→ ${was} abgeholt`);
   } catch (e) {
-    // Nur das ist ein Netzfehler. Alles andere (Verpacken usw.) soll nicht als „kein Internet“ erscheinen.
-    throw Object.assign(new Error(`Briefkasten nicht erreichbar (${e?.message || e})`), { netz: true });
+    merke(`→ ${was} FEHLER ${e?.grund || e?.message}`);
+    throw e;
   }
-  if (!r.ok) throw Object.assign(new Error(`Briefkasten ${r.status}`), { status: r.status });
   return id;
 }
 
-/** Nach einem Netzfehler nachsehen, woran es liegt: gar kein Internet, oder nur der Briefkasten? */
+/** Nach einem Netzfehler nachsehen, woran es liegt: gar kein Internet, oder nur der Dienst für die Leitung? */
 async function netzGrund() {
   const holen = async (url) => {
     const ab = new AbortController();
     const t = setTimeout(() => ab.abort(), 6000);
     try { return (await fetch(url, { cache: "no-store", signal: ab.signal })).ok; } catch { return false; } finally { clearTimeout(t); }
   };
-  const [internet, briefkasten] = await Promise.all([holen(`icon.png?t=${Date.now()}`), holen(`${base}/v1/health`)]);
-  if (!internet && !briefkasten) return "Die Brille hat gerade kein Internet.";
-  if (!briefkasten) return "Internet geht, aber der Briefkasten (ntfy.sh) ist von hier nicht erreichbar.";
-  return "Der Briefkasten ist erreichbar, nimmt aber gerade nichts an. Gleich nochmal versuchen.";
+  const [internet, dienst] = await Promise.all([holen(`icon.png?t=${Date.now()}`), leitung.erreichbar()]);
+  if (!internet && !dienst) return "Die Brille hat gerade kein Internet.";
+  if (!dienst) return "Internet geht, aber der Dienst für die Leitung zum PC (ppng.io) ist von hier nicht erreichbar.";
+  return "Die Leitung zum PC hakt gerade. Gleich nochmal versuchen.";
 }
 
 /** Warum das Abschicken nicht ging, ehrlich und kurz (nicht alles ist „kein Internet“). */
 function sendeGrund(e) {
-  if (e?.status === 429) return "Der Briefkasten nimmt gerade nichts mehr an (zu viele Nachrichten). Später nochmal.";
-  if (e?.status === 413 || e?.status === 507) return "Das war zu groß für den Briefkasten. Kürzer sprechen.";
-  if (e?.status) return `Der Briefkasten meldet Fehler ${e.status}.`;
-  if (e?.netz) return "Briefkasten nicht erreichbar, ich sehe nach …";
+  if (e?.grund === "pcAus") return PC_AUS;
+  if (e?.grund === "langsam") return "Die Leitung zum PC ist gerade zu langsam. Nochmal versuchen.";
+  if (e?.status) return `Der Dienst für die Leitung meldet Fehler ${e.status}.`;
+  if (e?.netz) return "Leitung zum PC nicht erreichbar, ich sehe nach …";
   return `Fehler in der Brillen-App: ${e?.message || e}`;
 }
 
@@ -191,16 +205,22 @@ function sendeGrund(e) {
 function frage(nachricht) {
   return new Promise(async (resolve) => {
     const id = neueId();
-    const eintrag = { resolve, timer: null };
-    // Ohne „angekommen“ nach 12 s läuft Nova am PC vermutlich nicht
+    const eintrag = { resolve, timer: null, nochmal: null, bestaetigt: false };
+    // Ohne „angekommen“ nach 14 s läuft Nova am PC vermutlich nicht
     eintrag.timer = setTimeout(() => {
+      clearTimeout(eintrag.nochmal);
       offen.delete(id);
       pcDa = false;
-      resolve({ fehler: "Nova am PC antwortet nicht. Läuft Nova und hat der PC Internet?" });
-    }, 12000);
+      resolve({ fehler: PC_AUS });
+    }, 14000);
     offen.set(id, eintrag);
     try {
       await senden({ art: "frage", ...nachricht }, id);
+      // Abgeholt, aber keine Bestätigung vom PC: Dann hat beim Dienst ein toter Empfänger sie verschluckt
+      // (der PC war kurz weg). Einmal nachschicken; der PC erkennt die doppelte an der gleichen id.
+      eintrag.nochmal = setTimeout(() => {
+        if (offen.get(id) === eintrag && !eintrag.bestaetigt) senden({ art: "frage", ...nachricht }, id).catch(() => {});
+      }, 4000);
     } catch (e) {
       clearTimeout(eintrag.timer);
       offen.delete(id);
@@ -235,9 +255,14 @@ async function nachricht(rohtext) {
   if (!klar) return;
   let m;
   try { m = JSON.parse(klar); } catch { return; }
+  zuletztGehoert = Date.now();
+  merke(`← ${m.typ} ${String(m.id || "").slice(0, 4)}`);
   if (m.typ === "da") {
     pcDa = true;
     clearTimeout(halloTimer);
+    halloVersuch = 0;
+    // Der PC kennt jetzt unseren Pfad
+    vorher = "";
     pcKann = Array.isArray(m.kann) ? m.kann : [];
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
@@ -259,72 +284,103 @@ async function nachricht(rohtext) {
   }
   if (m.typ === "angekommen") {
     pcDa = true;
+    e.bestaetigt = true;
+    clearTimeout(e.nochmal);
     clearTimeout(e.timer);
     e.timer = setTimeout(() => { offen.delete(m.id); e.resolve({ fehler: "Nova braucht zu lange. Schau am PC nach." }); }, 240000);
     if (status.textContent === "sende …") status.textContent = "Nova denkt …";
     return;
   }
   clearTimeout(e.timer);
+  clearTimeout(e.nochmal);
   offen.delete(m.id);
   e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "(keine Antwort)", ton: m.ton, ton_art: m.ton_art });
 }
 
 let wegTimer = null;
-function abonnieren() {
-  const es = new EventSource(`${base}/${k.antwortTopic}/sse`);
-  es.onmessage = async (ev) => {
-    let msg;
-    try { msg = JSON.parse(ev.data); } catch { return; }
-    if (msg.event !== "message") return;
-    let text = msg.message;
-    // Große Nachrichten (Ton) legt ntfy als Anhang ab
-    if (msg.attachment?.url?.startsWith(base)) {
-      try { text = await (await fetch(msg.attachment.url)).text(); } catch { return; }
-    }
-    if (text) nachricht(text);
-  };
-  // Kurze Aussetzer sind normal (die Leitung verbindet sich selbst neu): erst nach ein paar Sekunden zeigen
-  es.onerror = () => {
-    clearTimeout(wegTimer);
-    wegTimer = setTimeout(() => {
-      if (offen.size || frei.denkt || frei.spricht) return;
-      zustand("weg", "Verbindung weg, verbinde neu …");
-      if (modus === "frei") { verbindungsHinweis = true; hinweis("Verbindung weg, verbinde neu …"); }
-    }, 5000);
-  };
-  es.onopen = () => { clearTimeout(wegTimer); hallo(); };
-  return es;
+/** Auf einen frischen Antwort-Pfad umziehen (der alte kann beim Dienst noch „besetzt“ sein). */
+function umziehen() {
+  vorher = vorher || ich;
+  ich = zufall();
 }
 
-let halloTimer = null;
-async function hallo() {
+function verbinden() {
+  leitung = new Leitung({
+    base: rohr,
+    sendePfad: k.frageTopic,
+    hoerPfad: () => k.antwortTopic + ich,
+    onNachricht: nachricht,
+    // Kurze Aussetzer sind normal (die Leitung baut sich selbst neu auf): erst nach ein paar Sekunden zeigen
+    onStand: (steht) => {
+      merke(steht ? "Leitung steht" : "Leitung weg");
+      clearTimeout(wegTimer);
+      if (steht) return;
+      wegTimer = setTimeout(() => {
+        if (offen.size || frei.denkt || frei.spricht) return;
+        zustand("weg", "Verbindung weg, verbinde neu …");
+        if (modus === "frei") { verbindungsHinweis = true; hinweis("Verbindung weg, verbinde neu …"); }
+      }, 5000);
+    },
+    // Das Abholen ist abgerissen: neuer Pfad, und dem PC gleich Bescheid geben
+    onAbriss: () => {
+      merke("Abriss beim Abholen, neuer Pfad");
+      umziehen();
+      clearTimeout(halloTimer);
+      halloTimer = setTimeout(() => { if (!document.hidden) hallo(true); }, 1500);
+    },
+  });
+  leitung.start();
+  hallo();
+  // Lebenszeichen: Ist länger nichts vom PC gekommen, kurz anklopfen. Das hält die Leitung wach
+  // (stille Verbindungen werden unterwegs gern gekappt) und merkt, wenn der PC ausgegangen ist.
+  setInterval(() => {
+    if (document.hidden || offen.size || frei.denkt || frei.spricht) return;
+    if (Date.now() - zuletztGehoert > 40000 && Date.now() - halloZeit > 19000) hallo(true);
+  }, 5000);
+}
+
+let halloTimer = null, halloVersuch = 0, halloZeit = 0;
+/** Klopft beim PC an („bist du da?“) und sagt ihm, wo diese App ihre Antworten abholt. leise = Status nicht anfassen. */
+async function hallo(leise = false) {
   if (offen.size || frei.denkt || frei.spricht) return;
-  zustand(ruhe(), "suche Nova am PC …");
+  clearTimeout(halloTimer);
+  halloZeit = Date.now();
+  if (!leise) zustand(ruhe(), "suche Nova am PC …");
   const weg = (text) => {
     pcDa = false;
     zustand("weg", text);
     if (modus === "frei") { verbindungsHinweis = true; hinweis(text); }
   };
+  // Erst zweimal zügig nachfassen, dann alle 20 s: Nova am PC kann inzwischen gestartet sein
+  const spaeter = (ms) => {
+    clearTimeout(halloTimer);
+    halloTimer = setTimeout(() => { if (!document.hidden) hallo(true); }, ms);
+  };
   const id = neueId();
   const e = { resolve: () => {}, timer: null };
-  e.timer = setTimeout(() => {
-    offen.delete(id);
-    weg("Nova am PC ist aus");
-    // Später nochmal anklopfen: Nova am PC kann inzwischen gestartet sein
-    clearTimeout(halloTimer);
-    halloTimer = setTimeout(() => { if (!pcDa && !document.hidden) hallo(); }, 20000);
-  }, 10000);
   offen.set(id, e);
   try {
-    await senden({ art: "hallo" }, id);
+    await senden({ art: "hallo", ...(vorher ? { vorher } : {}) }, id);
   } catch (err) {
-    clearTimeout(e.timer);
     offen.delete(id);
     weg(sendeGrund(err));
     if (err?.netz) netzGrund().then((t) => { if (!pcDa) weg(t); });
-    clearTimeout(halloTimer);
-    halloTimer = setTimeout(() => { if (!pcDa && !document.hidden) hallo(); }, 20000);
+    return spaeter(20000);
   }
+  // Das „da“ kann schon angekommen sein
+  if (!offen.has(id)) return;
+  e.timer = setTimeout(() => {
+    // Abgeholt, aber keine Antwort: Beim Dienst hing noch ein toter Empfänger (vom PC oder von uns).
+    // Der ist jetzt weg. Gleich nochmal, beim zweiten Mal mit frischem Pfad, und erst dann „PC aus“ zeigen.
+    offen.delete(id);
+    halloVersuch++;
+    if (halloVersuch >= 2) {
+      weg(PC_AUS);
+      umziehen();
+      leitung.neu();
+    }
+    spaeter(halloVersuch <= 2 ? 300 : 20000);
+  }, 5000);
 }
 
 // ---------- Freihändig: nur die Augen, „Hey Nova …“ ----------
@@ -416,11 +472,11 @@ function schlafen(text = "") {
 
 /** Ein gehörter Satz: an den PC, der entscheidet, ob Nova gemeint ist. */
 async function satz(samples, rate) {
-  // Ist der PC nicht da, geht nichts raus (spart den knappen Briefkasten)
+  // Ist der PC nicht da, geht nichts raus
   if (!frei.wach || frei.denkt || frei.spricht || !k || !pcDa) return;
   const jetzt = Date.now();
-  // Der kostenlose Briefkasten verträgt nur wenige Nachrichten: Wird um ihn herum viel geredet, ohne dass
-  // Nova gemeint ist, legt er sich schlafen.
+  // Wird um ihn herum viel geredet, ohne dass Nova gemeint ist, legt er sich schlafen
+  // (jeder Satz geht sonst über die Leitung zum PC, das kostet Akku und Datenvolumen).
   frei.gesendet = frei.gesendet.filter((t) => jetzt - t < 300000);
   if (frei.gesendet.length >= 15) return schlafen(AM_PC ? "Hier wird viel geredet. Klicken, dann höre ich wieder zu." : "Hier wird viel geredet. Kneifen, dann höre ich wieder zu.");
   frei.gesendet.push(jetzt);
@@ -435,6 +491,8 @@ async function satz(samples, rate) {
     frei.weck.delete(id);
     hinweis(sendeGrund(e), 6000);
     if (e?.netz) netzGrund().then((t) => hinweis(t, 8000));
+    // Der PC holt nicht mehr ab: keine weiteren Sätze schicken, bis er sich wieder meldet
+    if (e?.grund === "pcAus") { pcDa = false; hallo(true); }
   }
 }
 
@@ -673,13 +731,14 @@ function werkzeugAnmelden() {
     return;
   }
   k = await schluessel(token);
-  abonnieren();
+  verbinden();
   werkzeugAnmelden();
   addEventListener("resize", () => { if (modus === "tasten") { zeilenEinpassen(); seitenAnzeige(); } });
   window.__nova = {
     fragen,
+    spur: () => spur.slice(),
     zustand: () => ({
-      pcDa, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
+      pcDa, ich, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
       untertitel: untertitel.textContent, wach: frei.wach, denkt: frei.denkt, spricht: frei.spricht, saetze: frei.zaehler,
     }),
   };
