@@ -22,6 +22,15 @@ export async function schluessel(token) {
   };
 }
 
+/** Dasselbe für die Leitung zum Handy (android/…/BrilleLeitung.kt, BrilleKrypto): eigene Pfade, eigener Schlüssel. */
+export async function handySchluessel(token) {
+  return {
+    frageTopic: "novah" + hex(await sha("nova-brille-handy:" + token)).slice(0, 24),
+    antwortTopic: "novah" + hex(await sha("nova-brille-handy-antwort:" + token)).slice(0, 24),
+    key: await crypto.subtle.importKey("raw", await sha("nova-brille-handy-key:" + token), "AES-GCM", false, ["encrypt", "decrypt"]),
+  };
+}
+
 /** AES-256-GCM, base64(nonce ‖ geheimtext ‖ tag) – wie `relay::seal`. */
 export async function seal(key, text) {
   const nonce = crypto.getRandomValues(new Uint8Array(12));

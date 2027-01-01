@@ -105,6 +105,12 @@ body[data-modus="discord"] #app { padding: 20px 24px 0; align-items: stretch; ga
 body:not([data-modus="frei"]) #karte { display: none; }
 #dkopfzeile { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 24px 10px 10px; border: 2px solid transparent; border-radius: 48px; background: var(--glas); box-shadow: inset 0 0 14px 1px #ffffff1a; }
 .logo { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; color: #fff; background: linear-gradient(160deg, #7983f5, #4752c4); box-shadow: inset 0 0 0 2px #ffffff4d, inset 0 8px 14px -6px #ffffff80; }
+.logo.whatsapp { background: linear-gradient(160deg, #4fe07f, #128c4b); } .logo.telegram { background: linear-gradient(160deg, #5cc4f2, #1c7fb5); }
+.logo.instagram { background: linear-gradient(160deg, #a14be0, #e0457b 55%, #f2a04a); } .logo.signal { background: linear-gradient(160deg, #7a95ff, #3a4fc4); }
+.logo.nachricht { background: linear-gradient(160deg, #7d8694, #454c58); }
+/* Antwort zum Bestätigen: der ganze Text muss lesbar sein */
+#karte.frage { border-radius: 36px; } #karte.frage #ktext b { font-size: 21px; color: var(--text2); }
+#karte.frage #ktext small { white-space: normal; font-size: 23px; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .logo svg { width: 34px; height: 34px; }
 #dtitel { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #dkopf, #dserver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
