@@ -10,19 +10,19 @@
   "theme_color": "#000000",
   "icons": [
     {
-      "src": "nova-96.png",
+      "src": "gesicht-96.png",
       "type": "image/png",
       "sizes": "96x96",
       "purpose": "any"
     },
     {
-      "src": "nova-192.png",
+      "src": "gesicht-192.png",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any"
     },
     {
-      "src": "nova-512.png",
+      "src": "gesicht-512.png",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any"
