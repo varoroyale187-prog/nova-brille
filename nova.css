@@ -2,20 +2,43 @@
 * { box-sizing: border-box; margin: 0; }
 html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overflow: hidden;
   font: 500 26px/1.3 system-ui, "Segoe UI", Roboto, sans-serif; }
-#app { width: 100%; height: 100%; padding: 5vh 7vw 4vh; display: flex; flex-direction: column; align-items: center; gap: 1vh; }
+#app { position: relative; width: 100%; height: 100%; padding: 30px 42px 24px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
-#augen { display: flex; gap: 34px; height: 72px; flex: none; align-items: center; }
-#augen i { display: block; width: 32px; height: 66px; border-radius: 15px; background: #7fe8ff; transition: height .18s ease, background .3s; }
+/* Augen */
+#augenknopf { flex: none; background: none; border: 0; border-radius: 40px; padding: 6px 26px; }
+#augen { display: flex; gap: 34px; height: 72px; align-items: center; }
+#augen i { display: block; width: 32px; height: 66px; border-radius: 15px; background: #7fe8ff; transition: height .18s ease, background .3s, width .18s ease; }
 #augen.ruhig i { animation: blinzeln 6s infinite; }
 #augen.denkt i { height: 22px; border-radius: 10px; animation: denken 1.1s ease-in-out infinite; }
 #augen.denkt i:last-child { animation-delay: .25s; }
 #augen.spricht i { animation: sprechen .5s ease-in-out infinite alternate; }
-#augen.weg i { background: #3a5560; height: 12px; border-radius: 6px; }
+#augen.weg i, #augen.schlaeft i { background: #3a5560; height: 12px; border-radius: 6px; }
 #augen.fehler i { background: #ffc56b; }
+#augen.hoert i { background: #ff8fa3; animation: none; }
+#augen.ruhig.lauscht i { background: #c9f6ff; animation: none; }
+#augen.horcht i { animation: horchen .5s ease-out; }
 @keyframes blinzeln { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
 @keyframes denken { 50% { transform: translateY(-10px); } }
 @keyframes sprechen { to { transform: scaleY(.78); } }
+@keyframes horchen { 40% { transform: scaleY(1.18); } }
 
+/* Nur-Augen-Ansicht */
+body[data-modus="frei"] #app { justify-content: center; padding-bottom: 48px; }
+body[data-modus="frei"] #augen { gap: 64px; height: 170px; }
+body[data-modus="frei"] #augen i { width: 66px; height: 150px; border-radius: 30px; }
+body[data-modus="frei"] #augen.denkt i { height: 50px; border-radius: 24px; }
+body[data-modus="frei"] #augen.weg i, body[data-modus="frei"] #augen.schlaeft i { height: 16px; border-radius: 8px; }
+body[data-modus="frei"] #augen.ruhig.lauscht i { height: 160px; }
+body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { display: none; }
+#untertitel { flex: none; width: 100%; min-height: 58px; max-height: 145px; overflow: hidden; margin-top: 18px; font-size: 22px; line-height: 1.3; color: #a9bccd; text-align: center; overflow-wrap: anywhere; }
+#untertitel.leise { color: #7f97a6; font-size: 20px; }
+#tastenknopf { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); flex: none; width: auto; padding: 6px 26px; opacity: 0; }
+#tastenknopf:focus { opacity: 1; }
+#augenknopf:focus { outline: none; }
+
+/* Tasten-Ansicht */
+body[data-modus="tasten"] :is(#untertitel, #tastenknopf) { display: none; }
+body[data-modus="tasten"] #augenknopf { pointer-events: none; }
 #status { font-size: 20px; color: #7fe8ff; min-height: 26px; flex: none; }
 #frage { font-size: 20px; color: #a9bccd; max-height: 52px; overflow: hidden; text-align: center; flex: none; }
 #antwort { flex: 1 1 0; min-height: 0; width: 100%; overflow: hidden; font-size: 28px; line-height: 1.3; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -24,9 +47,17 @@ html, body { width: 100%; height: 100%; background: #000; color: #e9f3ff; overfl
 #eingabe { width: 100%; font: inherit; font-size: 24px; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 16px; padding: 10px 16px; outline: none; }
 #eingabe::placeholder { color: #8aa3b2; }
 #knoepfe { display: flex; gap: 10px; width: 100%; flex: none; }
-button { flex: 1; font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
-button:disabled { color: #6f8794; border-color: #23394a; }
-#eingabe:focus, button:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; }
-button.an { border-color: #ff6b84; color: #ffd0d8; }
+#knoepfe button, #tastenknopf { font: inherit; font-size: 19px; white-space: nowrap; color: #e9f3ff; background: #000; border: 2px solid #35596a; border-radius: 14px; padding: 8px 10px; }
+#knoepfe button { flex: 1; }
+#knoepfe button:disabled { color: #6f8794; border-color: #23394a; }
+#eingabe:focus, #knoepfe button:focus, #tastenknopf:focus { border-color: #7fe8ff; box-shadow: 0 0 0 2px #7fe8ff; outline: none; }
+#knoepfe button.an { border-color: #ff6b84; color: #ffd0d8; }
 #kamera { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-#augen.hoert i { background: #ff8fa3; animation: none; }
+
+/* Vorschau am PC: In einem großen Browserfenster steht das Brillen-Display (600×600) in der Mitte, mit Rahmen.
+   Auf der Brille selbst ist das Fenster genau 600×600, dort greift das nicht. */
+@media (min-width: 700px) and (min-height: 700px) {
+  body { display: grid; place-items: center; }
+  #app { width: 600px; height: 600px; outline: 1px solid #1d3440; border-radius: 18px; }
+  body::after { content: "Vorschau: so groß ist das Display der Brille (Schwarz ist dort durchsichtig)"; position: fixed; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 14px; color: #4f6672; }
+}

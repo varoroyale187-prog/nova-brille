@@ -1,11 +1,11 @@
 # Nova auf der Meta Ray-Ban Display
 
-So läuft es: Du tippst auf der Brille ins Feld „Frag Nova …“ und diktierst. Die Brille schickt die Frage verschlüsselt über das Internet an Nova auf deinem PC. Nova erledigt es und die Antwort steht im Display (und wird vorgelesen, wenn du willst).
+So läuft es (ab 0.67.4): Du öffnest Nova auf der Brille und siehst nur seine Augen. Du sagst „Hey Nova, …“, die Brille schickt das Gesprochene verschlüsselt über das Internet an Nova auf deinem PC, und Nova antwortet mit seiner Stimme. Der Text steht dabei kurz klein unter den Augen.
 
 Nova am PC muss laufen und Internet haben. Die Brille braucht Internet über dein Handy.
 
-## 1. Nova am PC aktualisieren (ab 0.67.0)
-`Nova_0.67.0_PC.zip` installieren wie immer.
+## 1. Nova am PC aktualisieren (ab 0.67.4)
+`Nova_0.67.4_PC.zip` installieren wie immer. Die Nur-Augen-Ansicht braucht mindestens diese Version am PC.
 
 ## 2. Brillen-Link holen
 In Nova: **Einstellungen → Brille (Meta Ray-Ban Display) → „Brillen-Link kopieren“**.
@@ -35,22 +35,26 @@ In der Meta-AI-App auf dem Handy (Stand Metas Hilfeseite, 30.12.2026):
 
 Danach liegt Nova im App-Raster auf der Brille. Die Brille braucht Version 131 oder neuer.
 
-## Benutzen
-- Nova öffnen. Oben steht „Nova ist da“, wenn der PC erreichbar ist (sonst „Nova am PC ist aus“).
-- Das Feld **Frag Nova …** ist ausgewählt: kneifen (Neural Band) oder aufs Touchpad tippen → Metas Eingabe geht auf → diktieren → absenden.
-- Während Nova arbeitet, schauen die Augen nach oben und unten. Dann kommt die Antwort.
-- **Sprechen** (ab 0.67.2, nur mit Entwicklermodus): antippen, Frage sagen. Nach kurzer Stille oder mit „Stopp“ geht sie an Nova. Oben steht dann, was Nova verstanden hat.
-- **Foto** (ab 0.67.2, nur mit Entwicklermodus): macht ein Bild mit der Brillen-Kamera, Nova sagt, was zu sehen ist. Steht vorher etwas im Feld, ist das die Frage zum Bild. Braucht in Nova den kostenlosen Google-Schlüssel (Einstellungen → Freie KIs).
-- **Weiter (1/3)**: lange Antworten seitenweise lesen.
-- **Ton: an/aus**: ob die Brille die Antwort vorliest.
-- Wenn Meta dir Sprachsteuerung für Web-Apps freischaltet (WebMCP, ist bei Meta standardmäßig aus): „Hey Meta, frag Nova, …“, solange Nova vorne offen ist.
+## Benutzen (nur Augen, „Hey Nova“)
+- Nova öffnen. Du siehst nur die Augen. **Augen offen = Nova hört zu.** Beim allerersten Mal fragt die Brille, ob Nova das Mikrofon benutzen darf, und es steht da „Kneifen, dann höre ich zu“: einmal kneifen und erlauben. Danach hört Nova beim Öffnen von selbst zu.
+- **„Hey Nova, wie wird das Wetter morgen?“** in einem Satz sagen. Oder erst nur **„Hey Nova“**: Die Augen zucken, ein leiser Ton, darunter steht „Ja?“. Dann die Frage stellen.
+- Während Nova nachdenkt, werden die Augen klein und wippen; darunter steht, was Nova verstanden hat. Dann spricht Nova die Antwort.
+- Direkt nach einer Antwort kannst du etwa 10 Sekunden lang ohne „Hey Nova“ weiterreden.
+- **„Hey Nova, was siehst du?“** macht ein Foto mit der Brillen-Kamera und Nova sagt, was zu sehen ist. Braucht in Nova den kostenlosen Google-Schlüssel (Einstellungen → Freie KIs).
+- **Kneifen auf die Augen** schaltet das Mikrofon aus (Augen zu) und wieder an. Kneifen, während Nova spricht, bringt Nova zum Schweigen.
+- **Nach unten** (Daumen wischen) zeigt den Knopf **Tasten**, kneifen öffnet die alte Ansicht: Feld „Frag Nova …“ zum Diktieren, „Sprechen“, „Foto“, „Weiter“, „Ton an/aus“. Mit „Zurück“ kommst du wieder zu den Augen.
+- **Vorschau am PC:** In Nova unter Einstellungen → Brille gibt es „Vorschau am PC öffnen“. Das zeigt dieselbe Seite im Browser, so groß wie das Display der Brille. Zum Ansehen gedacht: Wenn du dort das Mikrofon einschaltest, hört dich auch Nova am PC selbst, und es kann zwei Antworten geben.
 
 ## Grenzen (heute)
-- Nova läuft nur, solange die App auf der Brille offen ist. „Hey Nova“ als Weckwort geht auf der Brille nicht, „Hey Meta“ lässt sich nicht ersetzen.
-- Sprechen und Foto gehen nur mit Metas Entwicklermodus (geprüftes Entwicklerkonto + dein Meta-Konto als Testkonto „Connected“). Ohne ihn steht im Display, dass Meta es nicht freigibt.
-- Foto und Tonaufnahme gehen verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
-- Vorlesen nutzt die Stimme der Brille. Ob sie Deutsch gut kann, ist noch nicht getestet.
+- Nova hört nur, solange die App auf der Brille offen und vorne ist. Ein Weckwort bei geschlossener App geht nicht, dort gilt weiter nur „Hey Meta“.
+- Das Mikrofon geht nur mit Metas Entwicklermodus (geprüftes Entwicklerkonto + dein Meta-Konto als Testkonto „Connected“). Ohne ihn steht im Display, dass Meta es nicht freigibt; die Tasten-Ansicht mit Diktat geht trotzdem.
+- Solange die Augen offen sind, geht **jeder Satz, den das Mikrofon hört**, verschlüsselt an deinen PC. Dort macht Novas Spracherkennung Text daraus (derselbe Dienst wie am PC) und prüft, ob „Nova“ gemeint war. Ist Nova nicht gemeint, passiert nichts und nichts wird gespeichert. Wenn du das nicht willst: kneifen, Augen zu.
+- Der kostenlose Briefkasten (ntfy.sh) erlaubt nur wenige hundert Nachrichten am Tag. Wird um dich herum lange geredet, ohne dass Nova gemeint ist, schließt Nova nach 15 Sätzen in 5 Minuten von selbst die Augen. Einmal kneifen weckt ihn wieder.
+- Nova antwortet nicht sofort: Satz zu Ende, hochladen, verstehen, antworten, Stimme zurückschicken. Rechne mit ein paar Sekunden.
+- Foto und Ton gehen verschlüsselt an deinen PC; das Foto schickt Nova zum Ansehen an Googles freie KI. Gespeichert wird nichts.
+- Kommt Novas eigene Stimme nicht durch (zu lang oder Sprachdienst aus), liest die Brille mit ihrer eingebauten Stimme vor. Ob die Deutsch gut kann, ist noch nicht getestet.
 - Antworten sind kurz gehalten (höchstens etwa 1500 Zeichen).
+- Stand 1.1.2027: im Test-Browser mit Test-Mikrofon geprüft, auf der echten Brille noch nicht.
 
 ## Wie es geschützt ist
 - Die Brillen-Seite liegt öffentlich im Netz, enthält aber keinen Schlüssel. Der Schlüssel steht nur hinter `#` in deinem Link; dieser Teil geht nie an einen Server.

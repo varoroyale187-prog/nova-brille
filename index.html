@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Nova, dein Assistent vom PC, auf der Brille: fragen, Antwort im Display.">
+<meta name="description" content="Nova, dein Assistent vom PC, auf der Brille: „Hey Nova“ sagen, Nova antwortet.">
 <meta name="mrbd-web-app-capable" content="yes">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://ntfy.sh http://localhost:* http://127.0.0.1:*; style-src 'self'; script-src 'self'; img-src 'self'; media-src 'self' blob: mediastream:">
@@ -11,9 +11,15 @@
 <title>Nova</title>
 <link rel="stylesheet" href="nova.css">
 </head>
-<body>
+<body data-modus="frei">
 <main id="app">
-  <div id="augen" class="ruhig" aria-hidden="true"><i></i><i></i></div>
+  <!-- Normal sieht man nur die Augen: offen = Nova hört zu, zu = Mikrofon aus. Kneifen schaltet um. -->
+  <button type="button" id="augenknopf" aria-label="Nova: Mikrofon an oder aus">
+    <span id="augen" class="schlaeft" aria-hidden="true"><i></i><i></i></span>
+  </button>
+  <p id="untertitel" role="status" aria-live="polite"></p>
+
+  <!-- Tasten-Ansicht (nach unten, „Tasten“): tippen, diktieren, Foto -->
   <p id="status" role="status">verbinde …</p>
   <p id="frage"></p>
   <div id="antwort" aria-live="polite"></div>
@@ -26,6 +32,7 @@
     <button type="button" id="weiter" disabled>Weiter</button>
     <button type="button" id="vorlesen" aria-pressed="true">Ton: an</button>
   </div>
+  <button type="button" id="tastenknopf">Tasten</button>
   <video id="kamera" muted playsinline aria-hidden="true"></video>
 </main>
 <script type="module" src="nova.js"></script>

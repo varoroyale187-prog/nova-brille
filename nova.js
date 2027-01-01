@@ -1,11 +1,15 @@
 // Nova auf der Meta Ray-Ban Display.
 // Die Brille wirft Fragen verschlüsselt in einen geheimen Briefkasten bei ntfy.sh, Nova am PC holt sie dort ab
 // und antwortet in einen zweiten. Der Schlüssel steht nur hinter # im Link (geht nie an einen Server).
+//
+// Zwei Ansichten: „frei“ (nur die Augen, das Mikrofon hört zu, „Hey Nova …“) und „tasten“ (Eingabefeld, Knöpfe).
 import { schluessel, seal, open } from "./krypto.js";
 import { sprachAufnahme, foto, grund } from "./aufnahme.js";
+import { Ohr, spiele, piep, ulawEncode, auf16k, b64 } from "./freihand.js";
 
 const $ = (id) => document.getElementById(id);
-const augen = $("augen"), status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
+const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), tastenknopf = $("tastenknopf");
+const status = $("status"), frageEl = $("frage"), antwortEl = $("antwort");
 const eingabe = $("eingabe"), form = $("form"), weiterBtn = $("weiter"), vorlesenBtn = $("vorlesen"),
   sprechenBtn = $("sprechen"), fotoBtn = $("foto"), video = $("kamera");
 
@@ -19,13 +23,37 @@ const base = (params.get("n") || "https://ntfy.sh").replace(/\/$/, "");
 let vorlesen = true;
 try { vorlesen = localStorage.getItem("nova-vorlesen") !== "0"; } catch {}
 
+let modus = "frei";
 let k = null;
 let pcDa = false;
-const offen = new Map(); // id → {angekommen, fertig, timer}
+// Was Nova am PC versteht („weck“ = gehörte Sätze mit „Hey Nova“, ab 0.67.4)
+let pcKann = [];
+const ALT_HINWEIS = "Nova am PC ist zu alt für „Hey Nova“. Bitte Nova 0.67.4 installieren. Nach unten geht es zu den Tasten.";
+const pcZuAlt = () => pcDa && !pcKann.includes("weck");
+const offen = new Map(); // id → {resolve, timer}: Fragen, die auf Antwort warten
+
+// Freihändig: wach = Mikrofon hört zu; soll = er will es an haben (auch wenn die App kurz weg war)
+const frei = { wach: false, soll: false, denkt: false, spricht: false, folgeBis: 0, gesendet: [], zaehler: 0, weck: new Map(), timer: null };
+// Am PC (Vorschau im großen Browserfenster) wird geklickt statt gekniffen
+const AM_PC = window.matchMedia("(min-width: 700px) and (min-height: 700px)").matches;
+const START_HINWEIS = AM_PC ? "Auf die Augen klicken, dann höre ich zu" : "Kneifen, dann höre ich zu";
+let verbindungsHinweis = false;
 
 function zustand(art, text) {
   augen.className = art;
   if (text !== undefined) status.textContent = text;
+}
+
+/** Augen in Ruhe: offen, wenn Nova zuhört (oder in der Tasten-Ansicht), sonst zu. */
+const ruhe = () => (modus === "tasten" || frei.wach ? "ruhig" : "schlaeft");
+
+let hinweisTimer = null;
+/** Kleiner Text unter den Augen (nur in der Augen-Ansicht). ms = verschwindet von selbst. */
+function hinweis(text, ms = 0, leise = false) {
+  clearTimeout(hinweisTimer);
+  untertitel.textContent = text || "";
+  untertitel.classList.toggle("leise", leise);
+  if (text && ms) hinweisTimer = setTimeout(() => (untertitel.textContent = ""), ms);
 }
 
 function zeigeAntwort(text) {
@@ -61,19 +89,59 @@ function blaettern() {
   seitenAnzeige();
 }
 
+// ---------- Ton ----------
+
+/** Die Stimme der Brille (Ersatz, wenn vom PC kein Ton kommt). Fertig, wenn sie ausgesprochen hat. */
 function sprich(text) {
-  if (!vorlesen || !("speechSynthesis" in window) || !text) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "de-DE";
-    const de = speechSynthesis.getVoices().find((v) => /^de/i.test(v.lang));
-    if (de) u.voice = de;
-    u.onstart = () => augen.classList.contains("ruhig") && zustand("spricht");
-    u.onend = () => augen.classList.contains("spricht") && zustand("ruhig");
-    speechSynthesis.speak(u);
-  } catch {}
+  return new Promise((resolve) => {
+    if (!("speechSynthesis" in window) || !text) return resolve();
+    let fertig = false;
+    const ende = () => { if (!fertig) { fertig = true; resolve(); } };
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "de-DE";
+      const de = speechSynthesis.getVoices().find((v) => /^de/i.test(v.lang));
+      if (de) u.voice = de;
+      u.onend = ende;
+      u.onerror = ende;
+      speechSynthesis.speak(u);
+      setTimeout(ende, 4000 + text.length * 90);
+    } catch { ende(); }
+  });
 }
+
+let eigenerCtx = null, wiedergabe = null;
+async function tonCtx() {
+  if (ohr.ctx) return ohr.ctx;
+  try {
+    eigenerCtx ||= new AudioContext();
+    if (eigenerCtx.state !== "running") await eigenerCtx.resume();
+    return eigenerCtx.state === "running" ? eigenerCtx : null;
+  } catch { return null; }
+}
+
+/** Antwort hörbar machen: Novas eigene Stimme vom PC, sonst die Stimme der Brille. */
+async function sagen(r) {
+  const text = r.antwort || r.fehler || "";
+  try {
+    const ctx = r.ton ? await tonCtx() : null;
+    if (!ctx) return await sprich(text);
+    wiedergabe = await spiele(ctx, r.ton, r.ton_art);
+    await wiedergabe.fertig;
+  } catch {
+    await sprich(text);
+  } finally {
+    wiedergabe = null;
+  }
+}
+
+function still() {
+  try { wiedergabe?.stopp(); } catch {}
+  try { speechSynthesis.cancel(); } catch {}
+}
+
+// ---------- Briefkasten ----------
 
 async function senden(nachricht) {
   const id = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 20);
@@ -83,7 +151,7 @@ async function senden(nachricht) {
   return id;
 }
 
-/** Fragt Nova und wartet auf die Antwort (für Eingabe und Meta-AI-Werkzeug). */
+/** Fragt Nova und wartet auf die Antwort. → {antwort, ton, ton_art} oder {fehler} */
 function frage(nachricht) {
   return new Promise(async (resolve) => {
     let id;
@@ -103,22 +171,24 @@ function frage(nachricht) {
   });
 }
 
+/** Eine Frage aus der Tasten-Ansicht (oder von Meta AI): Antwort ins Display und vorlesen. */
 async function fragen(text, extra = {}) {
   text = (text || "").trim();
   if (!text && !extra.wav && !extra.bild) return;
+  if (modus === "frei") return freiFragen({ text, ...extra });
   frageEl.textContent = text || (extra.wav ? "(gesprochen …)" : "");
   zeigeAntwort("");
   zustand("denkt", extra.bild ? "Nova schaut …" : "Nova denkt …");
-  try { speechSynthesis.cancel(); } catch {}
-  const r = await frage({ text, ...extra });
+  still();
+  const r = await frage({ text, ton: vorlesen, ...extra });
   if (r.fehler) {
     zustand("fehler", "Fehler");
     zeigeAntwort(r.fehler);
     return r.fehler;
   }
-  zustand("ruhig", "Nova");
+  zustand(vorlesen ? "spricht" : "ruhig", "Nova");
   zeigeAntwort(r.antwort);
-  sprich(r.antwort);
+  if (vorlesen) sagen(r).then(() => augen.classList.contains("spricht") && zustand("ruhig"));
   return r.antwort;
 }
 
@@ -129,15 +199,23 @@ async function nachricht(rohtext) {
   try { m = JSON.parse(klar); } catch { return; }
   if (m.typ === "da") {
     pcDa = true;
+    pcKann = Array.isArray(m.kann) ? m.kann : [];
     const e = offen.get(m.id);
     if (e) { clearTimeout(e.timer); offen.delete(m.id); e.resolve({ antwort: "" }); }
-    if (!offen.size) zustand("ruhig", "Nova ist da" + (m.pc ? ` (${m.pc})` : "") + " · tippen zum Fragen");
+    // Alter PC: Er würde mit gehörten Sätzen nichts anfangen können. Mikrofon aus lassen, Tasten gehen.
+    if (pcZuAlt() && modus === "frei") { verbindungsHinweis = false; zustand("schlaeft", "Nova ist da"); return schlafen(ALT_HINWEIS); }
+    if (!offen.size && !frei.denkt && !frei.spricht) {
+      zustand(ruhe(), "Nova ist da" + (m.pc ? ` (${m.pc})` : "") + " · tippen zum Fragen");
+      if (verbindungsHinweis) { verbindungsHinweis = false; hinweis(frei.wach ? "" : START_HINWEIS); }
+    }
     return;
   }
+  if (freiNachricht(m)) return;
   const e = offen.get(m.id);
   if (!e) return;
   if (m.typ === "gehoert") {
     frageEl.textContent = m.text || "";
+    if (modus === "frei") hinweis(m.text || "", 0, true);
     return;
   }
   if (m.typ === "angekommen") {
@@ -149,9 +227,10 @@ async function nachricht(rohtext) {
   }
   clearTimeout(e.timer);
   offen.delete(m.id);
-  e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "(keine Antwort)" });
+  e.resolve(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "(keine Antwort)", ton: m.ton, ton_art: m.ton_art });
 }
 
+let wegTimer = null;
 function abonnieren() {
   const es = new EventSource(`${base}/${k.antwortTopic}/sse`);
   es.onmessage = async (ev) => {
@@ -159,32 +238,212 @@ function abonnieren() {
     try { msg = JSON.parse(ev.data); } catch { return; }
     if (msg.event !== "message") return;
     let text = msg.message;
-    // Große Nachrichten legt ntfy als Anhang ab
+    // Große Nachrichten (Ton) legt ntfy als Anhang ab
     if (msg.attachment?.url?.startsWith(base)) {
       try { text = await (await fetch(msg.attachment.url)).text(); } catch { return; }
     }
     if (text) nachricht(text);
   };
-  es.onerror = () => { if (!offen.size) zustand("weg", "Verbindung weg, verbinde neu …"); };
-  es.onopen = () => hallo();
+  // Kurze Aussetzer sind normal (die Leitung verbindet sich selbst neu): erst nach ein paar Sekunden zeigen
+  es.onerror = () => {
+    clearTimeout(wegTimer);
+    wegTimer = setTimeout(() => {
+      if (offen.size || frei.denkt || frei.spricht) return;
+      zustand("weg", "Verbindung weg, verbinde neu …");
+      if (modus === "frei") { verbindungsHinweis = true; hinweis("Verbindung weg, verbinde neu …"); }
+    }, 5000);
+  };
+  es.onopen = () => { clearTimeout(wegTimer); hallo(); };
   return es;
 }
 
 async function hallo() {
-  if (offen.size) return;
-  zustand("ruhig", "suche Nova am PC …");
-  const id = await senden({ art: "hallo" }).catch(() => null);
-  if (!id) return zustand("weg", "Kein Internet");
-  const e = { resolve: () => {}, timer: null };
-  e.timer = setTimeout(() => {
-    offen.delete(id);
+  if (offen.size || frei.denkt || frei.spricht) return;
+  zustand(ruhe(), "suche Nova am PC …");
+  const weg = (text) => {
     pcDa = false;
-    zustand("weg", "Nova am PC ist aus");
-  }, 10000);
+    zustand("weg", text);
+    if (modus === "frei") { verbindungsHinweis = true; hinweis(text); }
+  };
+  const id = await senden({ art: "hallo" }).catch(() => null);
+  if (!id) return weg("Kein Internet");
+  const e = { resolve: () => {}, timer: null };
+  e.timer = setTimeout(() => { offen.delete(id); weg("Nova am PC ist aus"); }, 10000);
   offen.set(id, e);
 }
 
-// Steuerung: Neural Band / Touchpad bewegen den Fokus, Kneifen = Klick. Eingabefeld öffnet Metas Diktat.
+// ---------- Freihändig: nur die Augen, „Hey Nova …“ ----------
+
+const ohr = new Ohr({
+  onSatz: satz,
+  onSpricht: (an) => {
+    if (an) frei.begonnen = Date.now();
+    augen.classList.toggle("lauscht", an && frei.wach && !frei.denkt && !frei.spricht);
+  },
+});
+
+async function wachAuf() {
+  if (pcZuAlt()) { zustand("schlaeft"); return hinweis(ALT_HINWEIS); }
+  frei.soll = true;
+  try {
+    await ohr.start();
+    // Inzwischen wieder ausgeschaltet (zweimal gekniffen) oder der PC hat sich als zu alt gemeldet
+    if (!frei.soll || pcZuAlt()) { ohr.stopp(); frei.wach = false; return; }
+    ohr.taub = frei.denkt || frei.spricht;
+    frei.wach = true;
+    if (!frei.denkt && !frei.spricht) { zustand(pcDa || !verbindungsHinweis ? "ruhig" : "weg"); if (!verbindungsHinweis) hinweis(""); }
+  } catch (e) {
+    frei.wach = false;
+    zustand("schlaeft");
+    if (e.name === "BrauchtTipp") return hinweis(START_HINWEIS);
+    frei.soll = false;
+    hinweis(grund(e) + " Nach unten geht es zu den Tasten.");
+  }
+}
+
+function schlafen(text = "") {
+  frei.soll = false;
+  frei.wach = false;
+  ohr.stopp();
+  still();
+  if (!frei.denkt && !frei.spricht) zustand("schlaeft");
+  hinweis(text);
+}
+
+/** Ein gehörter Satz: an den PC, der entscheidet, ob Nova gemeint ist. */
+async function satz(samples, rate) {
+  // Ist der PC nicht da, geht nichts raus (spart den knappen Briefkasten)
+  if (!frei.wach || frei.denkt || frei.spricht || !k || !pcDa) return;
+  const jetzt = Date.now();
+  // Der kostenlose Briefkasten verträgt nur wenige Nachrichten: Wird um ihn herum viel geredet, ohne dass
+  // Nova gemeint ist, legt er sich schlafen.
+  frei.gesendet = frei.gesendet.filter((t) => jetzt - t < 300000);
+  if (frei.gesendet.length >= 15) return schlafen(AM_PC ? "Hier wird viel geredet. Klicken, dann höre ich wieder zu." : "Hier wird viel geredet. Kneifen, dann höre ich wieder zu.");
+  frei.gesendet.push(jetzt);
+  frei.zaehler++;
+  for (const [id, t] of frei.weck) if (jetzt - t > 120000) frei.weck.delete(id);
+  try {
+    const ulaw = b64(ulawEncode(auf16k(samples, rate)));
+    const id = await senden({ art: "frage", weck: true, folge: (frei.begonnen || jetzt) < frei.folgeBis, ton: true, ulaw });
+    frei.weck.set(id, jetzt);
+  } catch {
+    hinweis("Kein Internet", 4000);
+  }
+}
+
+/** Antworten des PCs auf gehörte Sätze. true = war eine davon. */
+function freiNachricht(m) {
+  if (!frei.weck.has(m.id)) return false;
+  if (m.typ === "ja") {
+    // Nur „Hey Nova“: aufhorchen, der nächste Satz gilt ohne Anrede
+    frei.weck.delete(m.id);
+    frei.gesendet = [];
+    frei.folgeBis = Date.now() + 10000;
+    piep(ohr.ctx, "ja");
+    augen.classList.add("horcht");
+    setTimeout(() => augen.classList.remove("horcht"), 600);
+    hinweis("Ja?", 2500);
+  } else if (m.typ === "gehoert") {
+    frei.gesendet = [];
+    frei.denkt = true;
+    ohr.taub = true;
+    zustand("denkt");
+    piep(ohr.ctx, "gehoert");
+    hinweis(m.text || "", 0, true);
+    clearTimeout(frei.timer);
+    frei.timer = setTimeout(() => freiAntwort({ fehler: "Nova braucht zu lange. Schau am PC nach." }), 240000);
+  } else if (m.typ === "foto") {
+    // „Was siehst du?“: Foto machen und damit fragen
+    frei.weck.delete(m.id);
+    clearTimeout(frei.timer);
+    (async () => {
+      try {
+        const bild = await foto(video);
+        freiAntwort(await frage({ text: m.text || "Was siehst du?", bild, ton: true }));
+      } catch (e) {
+        freiAntwort({ fehler: grund(e) });
+      }
+    })();
+  } else if (m.typ === "antwort" || m.typ === "fehler") {
+    frei.weck.delete(m.id);
+    freiAntwort(m.typ === "fehler" ? { fehler: m.fehler || "Fehler am PC" } : { antwort: m.antwort || "", ton: m.ton, ton_art: m.ton_art });
+  }
+  return true;
+}
+
+/** Nova antwortet in der Augen-Ansicht: sprechen, Text klein darunter, danach wieder zuhören. */
+async function freiAntwort(r) {
+  clearTimeout(frei.timer);
+  frei.denkt = false;
+  frei.spricht = true;
+  ohr.taub = true;
+  const text = r.fehler || r.antwort || "";
+  zustand(r.fehler ? "fehler" : "spricht");
+  hinweis(text);
+  await sagen(r);
+  // kurz warten, damit Nova sich nicht selbst hört
+  await new Promise((f) => setTimeout(f, 400));
+  frei.spricht = false;
+  ohr.taub = false;
+  frei.folgeBis = Date.now() + 10000;
+  zustand(ruhe());
+  hinweis(text, 6000);
+}
+
+/** Frage ohne Mikrofon in der Augen-Ansicht (Meta AI: „frag Nova …“). */
+async function freiFragen(nachricht) {
+  frei.denkt = true;
+  ohr.taub = true;
+  zustand("denkt");
+  const r = await frage({ ton: true, ...nachricht });
+  freiAntwort(r);
+  return r.fehler || r.antwort;
+}
+
+// Kneifen auf die Augen: Mikrofon an/aus; während Nova spricht: Ruhe
+augenknopf.addEventListener("click", () => {
+  if (modus !== "frei") return;
+  if (frei.spricht) return still();
+  if (frei.wach) schlafen();
+  else wachAuf();
+});
+
+function zuTasten() {
+  const war = frei.soll;
+  schlafen();
+  frei.soll = war;
+  modus = "tasten";
+  document.body.dataset.modus = modus;
+  augenknopf.tabIndex = -1;
+  history.pushState({ modus: "tasten" }, "");
+  zustand(pcDa ? "ruhig" : "weg", pcDa ? "Nova ist da · tippen zum Fragen" : "Nova am PC ist aus");
+  zeilenEinpassen();
+  seitenAnzeige();
+  eingabe.focus();
+}
+
+function zuAugen() {
+  aufnahme?.stopp();
+  still();
+  modus = "frei";
+  document.body.dataset.modus = modus;
+  augenknopf.tabIndex = 0;
+  augenknopf.focus();
+  zustand(ruhe());
+  if (frei.soll) wachAuf();
+  else hinweis(START_HINWEIS);
+}
+tastenknopf.addEventListener("click", zuTasten);
+// Nach unten: der sonst unsichtbare Knopf „Tasten“ erscheint; nach oben: zurück zu den Augen
+document.addEventListener("keydown", (ev) => {
+  if (modus !== "frei") return;
+  if (ev.key === "ArrowDown" && document.activeElement !== tastenknopf) { ev.preventDefault(); tastenknopf.focus(); }
+  else if (ev.key === "ArrowUp" && document.activeElement === tastenknopf) { ev.preventDefault(); augenknopf.focus(); }
+});
+addEventListener("popstate", () => { if (modus === "tasten") zuAugen(); });
+
+// ---------- Tasten-Ansicht ----------
+
 function vorlesenZeigen() {
   vorlesenBtn.textContent = vorlesen ? "Ton: an" : "Ton: aus";
   vorlesenBtn.setAttribute("aria-pressed", String(vorlesen));
@@ -192,7 +451,7 @@ function vorlesenZeigen() {
 vorlesenBtn.addEventListener("click", () => {
   vorlesen = !vorlesen;
   try { localStorage.setItem("nova-vorlesen", vorlesen ? "1" : "0"); } catch {}
-  if (!vorlesen) try { speechSynthesis.cancel(); } catch {}
+  if (!vorlesen) still();
   vorlesenZeigen();
 });
 weiterBtn.addEventListener("click", blaettern);
@@ -201,7 +460,7 @@ weiterBtn.addEventListener("click", blaettern);
 let aufnahme = null;
 sprechenBtn.addEventListener("click", async () => {
   if (aufnahme) { aufnahme.stopp(); return; }
-  try { speechSynthesis.cancel(); } catch {}
+  still();
   aufnahme = sprachAufnahme({ onPegel: (p) => (augen.style.opacity = String(0.55 + p * 0.45)) });
   sprechenBtn.textContent = "Stopp";
   sprechenBtn.classList.add("an");
@@ -243,9 +502,6 @@ fotoBtn.addEventListener("click", async () => {
     fotoBtn.classList.remove("an");
   }
 });
-// Seite weg → Aufnahme sofort beenden
-document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" && aufnahme) aufnahme.stopp(); });
-addEventListener("pagehide", () => aufnahme?.stopp());
 vorlesenZeigen();
 
 function abschicken() {
@@ -256,6 +512,20 @@ function abschicken() {
 form.addEventListener("submit", (ev) => { ev.preventDefault(); abschicken(); });
 eingabe.addEventListener("change", () => eingabe.value.trim() && abschicken());
 
+// App nicht mehr vorne → Mikrofon sofort aus; wieder vorne → weiter zuhören, wenn er es an hatte
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") {
+    aufnahme?.stopp();
+    still();
+    if (frei.wach) { ohr.stopp(); frei.wach = false; }
+    return;
+  }
+  if (!k) return;
+  hallo();
+  if (modus === "frei" && frei.soll) wachAuf();
+});
+addEventListener("pagehide", () => { aufnahme?.stopp(); ohr.stopp(); });
+
 // Meta AI darf Nova fragen, solange diese App vorne ist („Hey Meta, frag Nova …“)
 function werkzeugAnmelden() {
   const mc = document.modelContext || navigator.modelContext;
@@ -265,7 +535,7 @@ function werkzeugAnmelden() {
       name: "nova_fragen",
       description: "Frag Nova, den persönlichen Assistenten auf dem PC des Nutzers. Nova kann den PC bedienen, kennt seinen Kalender, seine Notizen und Erinnerungen. Gib die Bitte wörtlich auf Deutsch weiter.",
       inputSchema: { type: "object", properties: { frage: { type: "string", description: "Was Nova tun oder beantworten soll" } }, required: ["frage"] },
-      async execute(args, opts) {
+      async execute(args) {
         const text = String(args?.frage || "").trim();
         if (!text) return JSON.stringify({ error: true, message: "Keine Frage.", suggestion: "Frag, was Nova tun soll." });
         // Meta AI wartet höchstens 10 s: länger dauert es → Antwort kommt ins Display
@@ -273,7 +543,7 @@ function werkzeugAnmelden() {
         const zeit = new Promise((r) => setTimeout(() => r(null), 8000));
         const a = await Promise.race([fertig, zeit]);
         return JSON.stringify(a == null
-          ? { summary: "Nova arbeitet daran. Die Antwort erscheint gleich im Display." }
+          ? { summary: "Nova arbeitet daran. Die Antwort kommt gleich." }
           : { summary: a });
       },
     })).catch(() => {});
@@ -281,22 +551,31 @@ function werkzeugAnmelden() {
 }
 
 (async () => {
+  augenknopf.focus();
   if (!token || token.length < 32) {
     zustand("fehler", "Kein Schlüssel");
-    zeigeAntwort("Öffne Nova am PC → Einstellungen → Brille → „Brillen-Link kopieren“ und trag den Link in der Meta-AI-App als Web-App ein.");
+    hinweis("Kein Schlüssel. Nova am PC → Einstellungen → Brille → „Brillen-Link kopieren“ und den Link in der Meta-AI-App eintragen.");
     return;
   }
   if (!crypto?.subtle) {
     zustand("fehler", "Verschlüsselung fehlt");
-    zeigeAntwort("Diese Seite muss über https laufen.");
+    hinweis("Diese Seite muss über https laufen.");
     return;
   }
   k = await schluessel(token);
   abonnieren();
   werkzeugAnmelden();
-  zeilenEinpassen();
-  addEventListener("resize", () => { zeilenEinpassen(); seitenAnzeige(); });
-  eingabe.focus();
-  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && hallo());
-  window.__nova = { fragen, zustand: () => ({ pcDa, status: status.textContent, antwort: antwortEl.textContent }) };
+  addEventListener("resize", () => { if (modus === "tasten") { zeilenEinpassen(); seitenAnzeige(); } });
+  window.__nova = {
+    fragen,
+    zustand: () => ({
+      pcDa, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
+      untertitel: untertitel.textContent, wach: frei.wach, denkt: frei.denkt, spricht: frei.spricht, saetze: frei.zaehler,
+    }),
+  };
+  // Hat er das Mikrofon schon einmal erlaubt, hört Nova sofort zu. Sonst erst nach dem ersten Kneifen.
+  let erlaubt = false;
+  try { erlaubt = (await navigator.permissions.query({ name: "microphone" })).state === "granted"; } catch {}
+  if (erlaubt) wachAuf();
+  else hinweis(START_HINWEIS);
 })();
