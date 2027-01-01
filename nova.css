@@ -67,6 +67,38 @@ body[data-modus="frei"] :is(#status, #frage, #antwort, #form, #knoepfe) { displa
 #leiste button[hidden] { display: none; }
 #augenknopf:focus { outline: none; }
 
+/* Wetter-Karte: die Augen rücken klein nach oben, darunter das Glas */
+#wetter { order: 1; flex: none; width: 100%; max-width: 524px; margin-top: 8px; padding: 18px 24px 12px; border: 2px solid transparent; border-radius: 44px; background: radial-gradient(circle at 16% 8%, var(--schein, #0000), #0000 58%) padding-box, var(--glas); box-shadow: inset 0 0 18px 1px #ffffff1f; animation: kommt .45s cubic-bezier(.2,.8,.3,1); }
+#wetter[hidden], body:not([data-modus="frei"]) #wetter { display: none; }
+#wetter.w-klar, #wetter.w-heiter { --schein: #a8691f; }
+#wetter.w-regen, #wetter.w-gewitter { --schein: #1f568f; }
+#wetter.w-schnee, #wetter.w-nebel { --schein: #5c7186; }
+#wetter.w-nacht { --schein: #3b4790; }
+#wetter svg { display: block; flex: none; }
+#wetter .wk { display: flex; align-items: center; gap: 16px; }
+#wetter .wk svg { width: 104px; height: 104px; }
+#wetter .wl { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+#wetter .wl b { font-size: 28px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#wetter .wl small { font-size: 21px; line-height: 1.25; color: var(--text2); }
+#wetter .wg { flex: none; font-size: 78px; font-weight: 300; line-height: 1; letter-spacing: -3px; }
+#wetter .wf { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; }
+#wetter .wf > span { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 7px 4px 8px; border-radius: 20px; background: #ffffff14; }
+#wetter .wf small { font-size: 16px; line-height: 1.25; color: var(--text2); }
+#wetter .wf b { font-size: 22px; font-weight: 600; line-height: 1.2; }
+#wetter .wt { display: flex; gap: 6px; margin-top: 10px; }
+#wetter .wt > span { flex: 1; display: flex; flex-direction: column; align-items: center; padding: 7px 0 8px; border-radius: 22px; }
+#wetter .wt > span.an { background: #ffffff24; box-shadow: inset 0 0 0 1.5px #ffffff59; }
+#wetter .wt > span > small { font-size: 17px; line-height: 1.2; color: var(--text2); }
+#wetter .wt svg { width: 46px; height: 46px; }
+#wetter .wh { display: flex; gap: 6px; align-items: baseline; }
+#wetter .wh b { font-size: 20px; font-weight: 600; } #wetter .wh small { font-size: 17px; color: var(--text3); }
+#wetter .wq { margin-top: 4px; font-size: 12px; line-height: 1; color: #7d8591; text-align: center; }
+body[data-karte="wetter"][data-modus="frei"] #app { justify-content: flex-start; padding-top: 14px; padding-bottom: 14px; }
+body[data-karte="wetter"][data-modus="frei"] #augen { height: 72px; gap: 30px; }
+body[data-karte="wetter"][data-modus="frei"] #augen i { width: 27px; height: 58px; border-radius: 13px; }
+body[data-karte="wetter"][data-modus="frei"] #augen.denkt i { height: 20px; border-radius: 10px; }
+body[data-karte="wetter"] #untertitel { order: 2; margin-top: 10px; min-height: 0; max-height: 60px; }
+
 /* Tasten-Ansicht */
 body[data-modus="tasten"] :is(#untertitel, #leiste) { display: none; }
 body[data-modus="tasten"] #augenknopf { pointer-events: none; }

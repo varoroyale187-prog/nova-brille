@@ -13,6 +13,7 @@ import { sprachAufnahme, foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64, unb64 } from "./freihand.js";
 import { Leitung, ROHR } from "./leitung.js";
 import { Direkt } from "./direkt.js";
+import { wetter, malen as wetterMalen, inWorten } from "./wetter.js";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), tastenknopf = $("tastenknopf");
@@ -299,6 +300,7 @@ function direktGehoert(text, gemeint, fertig) {
   else if (modus === "tasten" && text) frageEl.textContent = text;
   // Er hat ausgeredet und Nova gemeint: Ab jetzt hört das Mikrofon weg, bis Nova geantwortet hat
   if (fertig && !frei.denkt && !frei.spricht) {
+    karteAus();
     frei.denkt = true;
     ohr.taub = true;
     frei.gesendet = [];
@@ -319,7 +321,27 @@ function direktSpricht(an) {
   zustand("spricht", "Nova");
 }
 
+let karteTimer = null;
+/** Karte unter den Augen zeigen. Nach Novas Antwort bleibt sie noch eine Weile stehen (karteBald). */
+function karteAn(name) {
+  clearTimeout(karteTimer);
+  document.body.dataset.karte = name;
+  $("wetter").hidden = name !== "wetter";
+}
+function karteAus() {
+  clearTimeout(karteTimer);
+  if (!document.body.dataset.karte) return false;
+  delete document.body.dataset.karte;
+  $("wetter").hidden = true;
+  return true;
+}
+function karteBald() {
+  clearTimeout(karteTimer);
+  if (document.body.dataset.karte) karteTimer = setTimeout(karteAus, 20000);
+}
+
 async function direktFertig(r) {
+  if (!r.ignoriert) karteBald();
   const ruhig = () => {
     frei.denkt = false;
     frei.spricht = false;
@@ -359,6 +381,15 @@ async function direktFertig(r) {
 
 /** Was das Modell nicht selbst kann: etwas am PC tun, ein Foto machen. → Text für das Modell */
 async function direktWerkzeug(name, args) {
+  if (name === "wetter_zeigen") {
+    try {
+      const w = await wetter(args?.ort), tag = Math.max(0, Math.min(5, Math.round(Number(args?.tag) || 0)));
+      if (modus === "frei") { wetterMalen($("wetter"), w, tag); karteAn("wetter"); }
+      return inWorten(w, tag);
+    } catch (e) {
+      return `Das Wetter ließ sich nicht holen: ${e?.name === "AbortError" ? "Der Wetterdienst antwortet nicht" : e?.message || e}. Sag ihm in einem kurzen Satz, dass die Karte gerade nicht geht. Wenn du die Google-Suche hast, such das Wetter damit und sag es ihm; sonst erfinde keine Werte.`;
+    }
+  }
   if (name === "kamera_foto") {
     try {
       direkt.bild(await foto(video));
@@ -382,6 +413,7 @@ async function direktWerkzeug(name, args) {
 /** Eine getippte, diktierte oder aufgenommene Frage auf dem direkten Weg. → {antwort} | {fehler} */
 async function direktFragen(text, extra = {}) {
   direkt.leise = modus === "tasten" && !vorlesen;
+  karteAus();
   if (extra.bild) direkt.bild(extra.bild);
   // Eine Aufnahme aus der Tasten-Ansicht: der Ton selbst geht zu Google (WAV ohne die 44 Bytes Kopf)
   if (extra.wav && !text) return direkt.sprache(unb64(extra.wav).subarray(44));
@@ -795,6 +827,8 @@ async function freiFragen(nachricht) {
 augenknopf.addEventListener("click", () => {
   if (modus !== "frei") return;
   if (frei.spricht) return still();
+  // Steht noch eine Karte da, räumt das Kneifen sie weg
+  if (karteAus()) return hinweis("");
   // Nova hat eben gefragt „Soll ich Discord öffnen?“: Kneifen heißt ja
   if (Date.now() < meldungBis) return discordOeffnen();
   if (frei.wach) schlafen();
@@ -874,6 +908,7 @@ async function meldung(m) {
   $("kwer").textContent = wer;
   $("kwo").textContent = wo.join(" · ") || "Discord";
   $("kwie").textContent = "Öffnen?";
+  karteAus();
   karte.hidden = false;
   hinweis("");
   await sagen({ antwort: text, ton: m.ton, ton_art: m.ton_art });
@@ -1191,6 +1226,7 @@ function werkzeugAnmelden() {
     spur: () => spur.slice(),
     zustand: () => ({
       pcDa, ich, modus, status: status.textContent, antwort: antwortEl.textContent, augen: augen.className,
+      wetter: $("wetter").hidden ? "" : $("wetter").innerText.replace(/\s+/g, " ").trim(),
       karte: karte.hidden ? "" : karte.textContent.replace(/\s+/g, " ").trim(),
       discord: { kopf: `${dserver.textContent} · #${dkopf.textContent}`, zahl: dliste.querySelectorAll(".dn").length, letzte: [...dliste.querySelectorAll(".dn")].pop()?.textContent || "", knopf: !discordknopf.hidden,
         scroll: Math.round(dliste.scrollTop), ueber: Math.round(dliste.scrollHeight - dliste.clientHeight) },

@@ -123,6 +123,8 @@ export class Direkt {
       const tools = [{ functionDeclarations: [
         { name: "nova_auftrag", description: "Lässt Nova an seinem PC etwas tun oder nachschauen (Programme, Musik, Kalender, Notizen, Gedächtnis, Discord, Dateien). Gibt das Ergebnis als Text zurück, oder dass der PC aus ist.",
           parameters: { type: "OBJECT", properties: { auftrag: { type: "STRING", description: "Sein Wunsch als ganzer Satz, z. B. „mach Spotify an“" } }, required: ["auftrag"] } },
+        { name: "wetter_zeigen", description: "Zeigt ihm das Wetter als Karte im Display und gibt dir die genauen Werte zurück. Nimm das bei JEDER Frage nach Wetter, Temperatur, Regen oder Schnee.",
+          parameters: { type: "OBJECT", properties: { ort: { type: "STRING", description: "Ort; weglassen, wenn er keinen nennt (dann Bozen)" }, tag: { type: "NUMBER", description: "0 = heute, 1 = morgen, 2 = übermorgen, bis 5" } } } },
         { name: "kamera_foto", description: "Macht ein Foto mit der Kamera der Brille, damit du siehst, was er gerade vor sich hat.", parameters: { type: "OBJECT", properties: {} } },
       ] }];
       if (v.suche) tools.push({ googleSearch: {} });
