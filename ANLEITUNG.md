@@ -18,12 +18,21 @@
 Danach darf der PC aus sein. Das Handy braucht Internet, und Nova muss darauf laufen.
 
 ## Mit Meta AI verknüpft
-- Nova auf der Brille öffnen und offen lassen.
-- „**Hey Meta**, frag Nova, wie das Wetter morgen wird.“
-- „**Hey Meta**, zeig mir mit Nova meine Nachrichten.“
-- Meta AI hört zu und spricht. Nova liefert die Antwort und zeigt die Karte.
-- Was du so fragst und was Nova antwortet, geht an Meta.
-- „Hey Nova, Status“ zeigt bei **Meta AI**, ob es verknüpft ist.
+**Was du wen fragst**
+- **Wissen** („Wie hoch ist der Ortler?“): „**Hey Meta**, …“. Meta AI antwortet selbst.
+- **Deine Sachen** (Kalender, Listen, Merken, Musik, Nachrichten): „**Hey Meta**, frag Nova …“. Nova muss dafür offen sein.
+- **Ohne Meta:** „**Hey Nova**, …“
+
+**Beispiele**
+- „Hey Meta, frag Nova, was heute im Kalender steht.“
+- „Hey Meta, sag Nova, Milch auf die Einkaufsliste.“
+- „Hey Meta, frag Nova, wie das Wetter morgen wird.“
+
+**Wenn Meta AI Nova nicht kennt**
+- „Hey Nova, Status“ sagen. Bei **Meta AI** muss „verknüpft“ stehen.
+- Steht dort „noch nicht freigeschaltet“: Meta-AI-App schließen, Brille neu starten, Nova neu öffnen.
+
+Was du so fragst und was Nova antwortet, geht an Meta.
 
 ## Nova als Widget
 - Die Brille braucht Version **v131** oder neuer. Meta-AI-App: Geräte-Einstellungen, dort die Software-Version ansehen und aktualisieren.

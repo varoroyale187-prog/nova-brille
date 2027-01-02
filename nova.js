@@ -20,7 +20,7 @@ import { Handy } from "./handy.js";
 import { wetter, wetterDa, wetterWunsch, kurzSatz, malen as wetterMalen, inWorten } from "./wetter.js";
 import { schnellFragen, wav } from "./schnell.js";
 
-const FASSUNG = "19dbb5fcbf94";
+const FASSUNG = "5228d277b69b";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), gehoertEl = $("gehoert");
@@ -273,6 +273,7 @@ async function direktHolen() {
   const neu = !direkt.paket;
   try { localStorage.setItem(DIREKT_MERK, JSON.stringify(p)); } catch {}
   direkt.setze(p);
+  werkzeugAnmelden();
   direktBereit();
   if (neu) merke("Direkt eingerichtet");
 }
@@ -1505,7 +1506,7 @@ async function metaAntwort(tun, ms = 8500) {
 }
 
 const META_WERKZEUGE = [
-  { name: "nova_ask", description: "Ask Nova, the wearer's own personal assistant. Use this for every request that mentions Nova, and for his messages, calendar, lists, notes, memory, music or PC. Pass his request word for word in his language (usually German). Say the returned summary aloud in that language.",
+  { name: "nova_ask", description: "Ask Nova, the wearer's own personal assistant. Use this when he says Nova, or asks about himself, his memory, messages or his PC and no other Nova tool fits. Answer general knowledge questions yourself right away, without this tool. Pass his request word for word in his language (usually German). Say the returned summary aloud in that language.",
     inputSchema: { type: "object", properties: { request: { type: "string", description: "The wearer's request, word for word, without 'ask Nova'" } }, required: ["request"] },
     tun: (a) => metaFragen(String(a.request).trim()), pruefe: (a) => (typeof a.request === "string" && a.request.trim() ? "" : "Ask the wearer what Nova should do.") },
   { name: "nova_show_weather", description: "Show Nova's weather card on the display and get the values. Use it for weather, temperature, rain or snow while Nova is open.",
@@ -1532,22 +1533,44 @@ async function metaWetter(a) {
   return satz;
 }
 
-function werkzeugAnmelden() {
+const metaAngemeldet = new Set();
+async function metaAnmelden({ tun, pruefe, ...w }) {
   const mc = document.modelContext || navigator.modelContext;
-  if (!mc?.registerTool) return;
-  for (const { tun, pruefe, ...w } of META_WERKZEUGE) {
-    (async () => {
-      try {
-        await mc.registerTool({ ...w, execute: async (args) => {
-          const a = args && typeof args === "object" ? args : {}, problem = pruefe?.(a);
-          if (problem) return JSON.stringify({ error: true, message: "Es fehlt etwas.", suggestion: problem });
-          merke(`Meta AI: ${w.name}`);
-          return metaAntwort(() => tun(a));
-        } });
-        metaDa = true;
-      } catch (e) { merke(`Meta AI, ${w.name}: ${e?.message || e}`); }
-    })();
-  }
+  if (!mc?.registerTool || metaAngemeldet.has(w.name)) return;
+  metaAngemeldet.add(w.name);
+  try {
+    await mc.registerTool({ ...w, execute: async (args) => {
+      const a = args && typeof args === "object" ? args : {}, problem = pruefe?.(a);
+      if (problem) return JSON.stringify({ error: true, message: "Es fehlt etwas.", suggestion: problem });
+      merke(`Meta AI: ${w.name}`);
+      return metaAntwort(() => tun(a));
+    } });
+    metaDa = true;
+  } catch (e) { metaAngemeldet.delete(w.name); merke(`Meta AI, ${w.name}: ${e?.message || e}`); }
+}
+
+/** Kalender, Listen, Merken, Musik am Handy: Meta AI ruft sie ohne Umweg über ein zweites Modell auf. */
+function metaHandyWerkzeuge(liste) {
+  return (Array.isArray(liste) ? liste : []).filter((w) => /^[a-z_]{3,40}$/.test(w?.name || "")).slice(0, 16).flatMap((w) => {
+    const felder = Object.entries(w.input_schema?.properties || {}), typ = (v) => String(v?.type || "string").toLowerCase();
+    // Meta reicht nur einfache Angaben weiter, und Auswahllisten nur als Text
+    if (felder.some(([, v]) => !["string", "integer", "number", "boolean"].includes(typ(v)))) return [];
+    const noetig = (w.input_schema?.required || []).filter((n) => felder.some(([k]) => k === n));
+    return [{ name: `nova_${w.name}`, description: `${String(w.description || "").slice(0, 700)} (Nova, on the wearer's phone. His language is German.)`,
+      inputSchema: { type: "object", properties: Object.fromEntries(felder.map(([k, v]) => [k, { type: typ(v), description: `${v.description || ""}${Array.isArray(v.enum) ? ` Erlaubt: ${v.enum.join(", ")}` : ""}`.trim().slice(0, 250) }])), ...(noetig.length ? { required: noetig } : {}) },
+      pruefe: (a) => { const n = noetig.find((k) => a[k] === undefined || a[k] === ""); return n ? `Ask the wearer for: ${n}` : ""; },
+      tun: async (a) => {
+        if (!handyDa()) return HANDY_WEG;
+        const t0 = Date.now(), e = await handy.frage({ art: "werkzeug", name: w.name, input: a }), t = e.weg ? HANDY_WEG : e.fehler || e.antwort || "Das Handy hat nicht bestätigt, dass es geklappt hat.";
+        langsamMerken("Meta AI, Handy", Date.now() - t0);
+        if (modus === "frei" && !frei.denkt && !frei.spricht) hinweis(schluss(t), 12000);
+        return t;
+      } }];
+  });
+}
+
+function werkzeugAnmelden() {
+  for (const w of [...META_WERKZEUGE, ...metaHandyWerkzeuge(direkt.paket?.werkzeuge)]) metaAnmelden(w);
 }
 
 (async () => {
