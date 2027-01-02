@@ -15,9 +15,12 @@ import { schluessel, seal, open } from "./krypto.js";
 import { foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64, unb64 } from "./freihand.js";
 import { Leitung, ROHR } from "./leitung.js";
-import { Direkt, PAUSE_MS } from "./direkt.js";
+import { Direkt, NOVA_RX, PAUSE_MS } from "./direkt.js";
 import { Handy } from "./handy.js";
-import { wetter, wetterDa, malen as wetterMalen, inWorten } from "./wetter.js";
+import { wetter, wetterDa, wetterWunsch, kurzSatz, malen as wetterMalen, inWorten } from "./wetter.js";
+import { schnellFragen, wav } from "./schnell.js";
+
+const FASSUNG = "9c0aa4790764";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), gehoertEl = $("gehoert");
@@ -93,6 +96,7 @@ function hinweis(text, ms = 0, leise = false) {
   clearTimeout(hinweisTimer);
   untertitel.textContent = text || "";
   untertitel.classList.toggle("leise", leise);
+  untertitel.classList.toggle("stand", /\n/.test(text || ""));
   if (text && ms) hinweisTimer = setTimeout(() => (untertitel.textContent = ""), ms);
 }
 
@@ -229,6 +233,7 @@ function frage(nachricht) {
 
 const DIREKT_MERK = "nova-direkt", DIREKT_AUS = "nova-direkt-aus";
 // Nur für Tests: ein nachgebauter Google-Dienst auf diesem Rechner. Nie eine fremde Adresse (der Schlüssel ginge dorthin).
+const testSchnell = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(params.get("s") || "") ? params.get("s") : "";
 const testGoogle = /^ws:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(params.get("g") || "") ? params.get("g") : "";
 const direkt = new Direkt({
   ...(testGoogle ? { url: testGoogle } : {}),
@@ -320,15 +325,14 @@ function direktGehoert(text, gemeint, fertig) {
   if (fertig) vorgreifen(text);
 }
 
-let taubTimer = null, vorgegriffen = null;
+let taubTimer = null, vorgegriffen = null, wetterStand = "", zweiterWeg = "";
 const ZEIG_CHATS_RX = /(zeig|öffne)[^.]*(nachricht|whatsapp|telegram|discord|instagram|signal)|\bwer\b[^.]*\bgeschrieben|neue nachrichten/i;
 const NICHT_ZEIGEN_RX = /antwort|schreib\b|schick|vorles|lies|verpasst|zusammenfass|\bpc\b/i;
-const WETTER_RX = /wetter|regnet|regen\b|schneit|temperatur|wie (warm|kalt)/i;
 /** Schon am Satz erkennbar, was er sehen will, und die Daten liegen bereit: sofort zeigen, während Google noch antwortet. */
 function vorgreifen(text) {
   const zug = direkt.zug;
-  if (!zug || vorgegriffen === zug || modus !== "frei") return;
-  if (ZEIG_CHATS_RX.test(text) && !NICHT_ZEIGEN_RX.test(text) && handyDa() && handy.vorrat) {
+  if (!zug || modus !== "frei") return;
+  if (vorgegriffen !== zug && ZEIG_CHATS_RX.test(text) && !NICHT_ZEIGEN_RX.test(text) && handyDa() && handy.vorrat) {
     const app = (text.match(/whatsapp|telegram|discord|instagram|signal/i) || [""])[0];
     const kanaele = ausVorrat(app, "");
     if (!kanaele.length) return;
@@ -338,13 +342,28 @@ function vorgreifen(text) {
     meldungFenster(false);
     return discordZeigen({ kanaele });
   }
-  // Nennt er einen Ort oder Wochentag, muss Google den erst verstehen
-  if (WETTER_RX.test(text) && !/\b(in|von|am|auf|bei|für)\s+(?!morgen|übermorgen|heute|der früh)/i.test(text)) {
-    const w = wetterDa();
-    if (!w) return;
-    vorgegriffen = zug;
-    wetterMalen($("wetter"), w, /übermorgen/i.test(text) ? 2 : /morgen/i.test(text) && !/heute/i.test(text) ? 1 : 0);
-    karteAn("wetter");
+  // Die Abschrift kommt in Stücken: „… das Wetter“ und dann erst „morgen in Rom“
+  const wunsch = wetterWunsch(text), stand = wunsch ? `${frei.zaehler} ${JSON.stringify(wunsch)}` : "";
+  if (wunsch && stand !== wetterStand) { wetterStand = stand; wetterZeigen(text); }
+}
+
+let wetterLauf = 0;
+/** Fragt er nach dem Wetter: die Karte sofort zeigen, egal wer die Antwort spricht. → {w, tag}, null (kein Wetter) oder {fehler} */
+async function wetterZeigen(text) {
+  const wunsch = wetterWunsch(text);
+  if (!wunsch) return null;
+  const lauf = ++wetterLauf, satzNr = frei.zaehler;
+  const zeigen = (w) => { if (lauf === wetterLauf && satzNr === frei.zaehler && modus === "frei") { wetterMalen($("wetter"), w, wunsch.tag); karteAn("wetter"); if (!frei.denkt && !frei.spricht) karteBald(); } };
+  const da = wunsch.ort ? null : wetterDa();
+  if (da) { zeigen(da); return { w: da, tag: wunsch.tag }; }
+  try {
+    const w = await wetter(wunsch.ort);
+    zeigen(w);
+    return { w, tag: wunsch.tag };
+  } catch (e) {
+    const fehler = e?.name === "AbortError" ? "Der Wetterdienst antwortet nicht" : e?.message || String(e);
+    merke(`Wetter: ${fehler}`);
+    return { fehler };
   }
 }
 
@@ -423,6 +442,8 @@ async function direktFertig(r) {
     if (zeigte) { zustand(ruhe()); hinweis(r.antwort ? schluss(r.antwort) : "", 3000); gesagtBald(3000); }
     return;
   }
+  // Eine getippte oder diktierte Frage nimmt dann den zweiten Weg (freiFragen), statt mit dem Fehler zu enden
+  if (r.fehler && zweiterWeg === "frei" && schnellGeht()) { zweiterWeg = "jetzt"; return; }
   if (r.fehler) return freiAntwort({ fehler: r.fehler });
   tempoMerken(r.zeit);
   const text = r.antwort || "";
@@ -537,6 +558,7 @@ async function direktWerkzeug(name, args, zug = {}) {
     }
   }
   if (name === "tempo_zeigen") {
+    setTimeout(() => hinweis(statusText(), 60000), 0);
     const l = tempoListe();
     if (!l.length) return "Noch nichts gemessen.";
     const mitte = l.map((x) => x.ton).sort((a, b) => a - b)[l.length >> 1];
@@ -575,7 +597,6 @@ async function direktWerkzeug(name, args, zug = {}) {
 
 /** Eine diktierte Frage (oder eine von Meta AI) auf dem direkten Weg. → {antwort} | {fehler} */
 async function direktFragen(text, extra = {}) {
-  karteAus();
   if (extra.bild) direkt.bild(extra.bild);
   return direkt.text(text || (extra.bild ? "Was siehst du auf dem Bild?" : ""));
 }
@@ -749,7 +770,7 @@ const ohr = new Ohr({
   // Der direkte Weg: Der Ton geht schon zu Google, während er noch spricht
   onAnfang: (vorlauf, rate) => {
     frei.direktSatz = false;
-    if (!frei.wach || (frei.denkt && !direkt.kannWeiter) || frei.spricht || !direkt.an) return;
+    if (!frei.wach || (frei.denkt && !direkt.kannWeiter) || frei.spricht || !direkt.geht) return;
     // Nova hat eben gefragt „Soll ich Discord öffnen?“: Das „Ja“ darauf versteht der PC
     if (Date.now() < meldungBis && kneifVon === "pc" && pcDa) return;
     frei.zaehler++;
@@ -846,10 +867,26 @@ function schlafen(text = "") {
   hinweis(text);
 }
 
+/** Ein gehörter Satz über den zweiten Weg: Google schreibt ihn auf und antwortet. Nova reagiert nur, wenn „Nova“ vorkommt. */
+async function satzSchnell(samples, rate) {
+  const folge = (frei.begonnen || Date.now()) < frei.folgeBis, t0 = Date.now(), nr = ++frei.zaehler;
+  const gemeint = (t) => folge || NOVA_RX.test(t || "");
+  const r = await schnell({ ton: wav(samples, rate), gemeint });
+  if (nr !== frei.zaehler || frei.denkt || frei.spricht) return;
+  if (r.fehler) { merke(r.fehler); return hinweis(r.fehler, 6000); }
+  if (!gemeint(r.gehoert) || /^\W*still\b/i.test(r.antwort) || !r.antwort) { if (r.gehoert && modus === "frei") gesagt(r.gehoert, 2500, true); return; }
+  gesagt(r.gehoert);
+  if (STATUS_RX.test(r.gehoert)) return statusSagen();
+  wetterZeigen(r.gehoert);
+  langsamMerken("Google, zweiter Weg", Date.now() - t0);
+  freiAntwort(r).then(karteBald);
+}
+
 /** Ein gehörter Satz: an den PC, der entscheidet, ob Nova gemeint ist. */
 async function satz(samples, rate) {
   // Dieser Satz ging schon direkt zu Google
   if (frei.direktWar) return;
+  if (frei.wach && !frei.denkt && !frei.spricht && schnellGeht() && !(Date.now() < meldungBis && kneifVon === "pc" && pcDa)) return satzSchnell(samples, rate);
   // Ist der PC nicht da, geht nichts raus
   if (!frei.wach || frei.denkt || frei.spricht || !k || !pcDa) return;
   const jetzt = Date.now();
@@ -946,17 +983,101 @@ async function freiAntwort(r) {
 async function freiFragen(nachricht) {
   frei.denkt = true;
   ohr.taub = true;
+  frei.zaehler++;
   zustand("denkt");
-  if (direkt.an && !antwortAnPc(nachricht.text)) {
+  const text = nachricht.text || "", t0 = Date.now();
+  karteAus();
+  if (STATUS_RX.test(text)) return statusSagen();
+  const wetterAntwort = nachricht.bild ? null : wetterZeigen(text);
+  if (direkt.geht && !antwortAnPc(text)) {
     // Anzeige und Ton laufen über direktSagt / direktFertig mit
-    const d = await direktFragen(nachricht.text, nachricht);
-    return d.fehler || d.antwort;
+    zweiterWeg = "frei";
+    const d = await direktFragen(text, nachricht);
+    const weiter = zweiterWeg === "jetzt";
+    zweiterWeg = "";
+    // Kam über die Live-Leitung nichts, gleich den zweiten Weg nehmen
+    if (!weiter) return d.fehler || d.antwort;
+    frei.denkt = true;
+    ohr.taub = true;
+    zustand("denkt");
   }
-  // Ohne Google-Schlüssel: das Handy, sonst der PC (ein Foto versteht nur der PC)
-  let r = !nachricht.bild && !antwortAnPc(nachricht.text) && handyDa() ? await handy.frage({ art: "frage", text: nachricht.text }) : null;
-  if (!r || (r.weg && pcDa)) r = await frage({ ton: true, ...nachricht });
-  freiAntwort(r);
+  // Das Wetter braucht kein Modell
+  const w = await wetterAntwort;
+  let r = w?.w ? { antwort: kurzSatz(w.w, w.tag) } : null, weg = "Wetter";
+  if (!r && schnellGeht() && !antwortAnPc(text)) {
+    weg = "Google, zweiter Weg";
+    r = await schnell({ text, bild: nachricht.bild || "" });
+    if (r.fehler && (handyDa() || pcDa)) { merke(r.fehler); r = null; }
+  }
+  // Ohne Google: das Handy, sonst der PC (ein Foto versteht nur der PC)
+  if (!r && !nachricht.bild && !antwortAnPc(text) && handyDa()) { weg = "Handy"; r = await handy.frage({ art: "frage", text }); }
+  if (!r || (r.weg && pcDa)) { weg = "PC"; r = await frage({ ton: true, ...nachricht }); }
+  // Ohne Karte nicht schweigen, sondern sagen, warum
+  if (w?.fehler && r.antwort) r = { ...r, antwort: `${r.antwort} Die Wetterkarte ging nicht: ${w.fehler}.`, ton: "" };
+  langsamMerken(weg, Date.now() - t0);
+  freiAntwort(r).then(karteBald);
   return r.discord ? "Discord ist offen." : r.fehler || r.antwort;
+}
+
+// ---------- Zweiter schneller Weg und Selbstauskunft ----------
+
+const schluesselFalsch = () => /lehnt den Schlüssel ab/.test(direkt.kaputt);
+/** Der Google-Schlüssel ist da, nur die Live-Leitung geht nicht. */
+const schnellGeht = () => !!direkt.paket && !direkt.bereit && !schluesselFalsch();
+function schnell(was) {
+  return schnellFragen({ paket: direkt.paket, pcDa, handyDa: handyDa(), ...(testSchnell ? { basis: testSchnell } : {}), ...was,
+    onWerkzeug: async (name, args, zug) => {
+      if (name === "kamera_foto") { try { zug.bild = await foto(video); return "Das Foto liegt bei."; } catch (e) { return `Kein Foto: ${grund(e)}. Sag ihm das.`; } }
+      return direktWerkzeug(name, args, zug);
+    } });
+}
+
+function langsamMerken(weg, ms) {
+  const text = `${sek(ms)} s bis zur Antwort über ${weg}${direkt.kaputt || direkt.letzterGrund ? `; Live-Leitung: ${direkt.kaputt || direkt.letzterGrund}` : ""}`;
+  try { localStorage.setItem(TEMPO, JSON.stringify([...tempoListe(), { ton: ms, text }].slice(-10))); } catch {}
+  merke(text);
+  if (handyDa()) handy.sage({ art: "tempo", text });
+}
+
+// „Status“, „warum bist du so langsam?“: beantwortet die Brille selbst, auch wenn sonst nichts geht
+const STATUS_RX = /^\W*((hey|he|hi)\W+)?(nova\W+)?(status|diagnose)\W*$|\b(warum|wieso|weshalb)\b.*\b(langsam|lahm|lange)/i;
+
+/** Warum der schnelle Weg nicht läuft. "" = er läuft. */
+function bremse() {
+  if (direkt.bereit) return "";
+  if (!direkt.paket) {
+    if (amPcAbgeschaltet()) return "Der schnelle Weg ist am PC aus, oder dort fehlt der Google-Schlüssel.";
+    if (handyDa()) return handy.info.direkt ? "Der Google-Schlüssel kommt gerade vom Handy." : "Am Handy fehlt der Google-Schlüssel.";
+    return pcDa ? "Am PC fehlt der Google-Schlüssel." : "Die Brille findet dein Handy nicht. Öffne dort die Nova-App.";
+  }
+  return direkt.kaputt || (direkt.letzterGrund ? `Keine Live-Leitung zu Google (${direkt.letzterGrund}).` : "Google wird gerade verbunden.");
+}
+
+function statusText() {
+  const l = tempoListe().slice(-1)[0];
+  return [`Google: ${direkt.bereit ? direkt.modell : bremse().replace(/^Google /, "")}`, `Mikrofon: ${frei.wach ? "an" : sprechen === "diktat" ? "gibt Meta nicht frei" : "aus"}`,
+    `Handy: ${handyDa() ? "da" : "nicht da"}, PC: ${pcDa ? "da" : "nicht da"}`, l ? `Zuletzt: ${l.text}` : "", `Fassung ${FASSUNG.slice(0, 6)}`].filter(Boolean).join("\n");
+}
+
+/** Zeigt den Stand groß genug zum Ablesen, bis er kneift (höchstens eine Minute). */
+function statusSagen() {
+  const text = statusText();
+  frei.denkt = false;
+  ohr.taub = false;
+  zustand(ruhe());
+  gesagt("");
+  hinweis(text, 60000);
+  if (handyDa()) handy.sage({ art: "tempo", text: text.replace(/\n/g, "; ") });
+  return text;
+}
+
+/** Ein paar Sekunden nach dem Öffnen: Läuft der schnelle Weg nicht, steht da, warum. Nie still langsam sein. */
+function bremseZeigen() {
+  const b = bremse();
+  if (!b || document.hidden || frei.denkt || frei.spricht || modus !== "frei" || gehoertEl.textContent || !karte.hidden) return;
+  hinweis(b, 15000, true);
+  merke(b);
+  if (handyDa()) handy.sage({ art: "tempo", text: b });
 }
 
 // Kneifen auf die Augen: Nova schweigt, die Karte geht weg, oder „ja“ zu Discord. Das Mikrofon bleibt immer an.
@@ -964,7 +1085,7 @@ augenknopf.addEventListener("click", () => {
   if (modus !== "frei") return;
   if (frei.spricht) return still();
   // Steht noch eine Karte da, räumt das Kneifen sie weg
-  if (karteAus()) return hinweis("");
+  if (karteAus() || untertitel.classList.contains("stand")) return hinweis("");
   // Nova hat eben gefragt „Soll ich Discord öffnen?“: Kneifen heißt ja
   // oder „Soll ich das so senden?“
   if (Date.now() < meldungBis) return kneifen();
@@ -1358,7 +1479,8 @@ function werkzeugAnmelden() {
   werkzeugAnmelden();
   // Das Wetter schon mal holen, dann steht die Karte sofort da (höchstens alle 15 Minuten neu)
   appVorhalten();
-  setTimeout(() => { if (direkt.an && !document.hidden) wetter().catch(() => {}); }, 2500);
+  setTimeout(() => { if (!document.hidden) wetter().catch(() => {}); }, 2500);
+  setTimeout(bremseZeigen, 9000);
   window.__nova = {
     fragen,
     spur: () => spur.slice(),

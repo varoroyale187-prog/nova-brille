@@ -1,7 +1,7 @@
 // Hält Nova auf der Brille vor: Die App geht sofort auf, statt jedes Mal neu zu laden.
 // Alle Dateien einer Fassung gehören zusammen; die Nummer setzt veroeffentlichen.sh (sonst merkt die Brille nichts Neues).
-const FASSUNG = "60c08cd010bb";
-const DATEIEN = ["./", "index.html", "nova.css", "nova.js", "krypto.js", "aufnahme.js", "freihand.js", "leitung.js", "direkt.js", "handy.js", "wetter.js"];
+const FASSUNG = "9c0aa4790764";
+const DATEIEN = ["./", "index.html", "nova.css", "nova.js", "krypto.js", "aufnahme.js", "freihand.js", "leitung.js", "direkt.js", "handy.js", "wetter.js", "schnell.js"];
 
 self.addEventListener("install", (e) => e.waitUntil((async () => {
   const c = await caches.open(`nova-${FASSUNG}`);

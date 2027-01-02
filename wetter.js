@@ -61,6 +61,31 @@ export function wetterDa() {
   return da && da.tag === heute() && Date.now() - da.zeit < 15 * 60e3 ? { ...da.w, zeit: da.zeit } : null;
 }
 
+const TAGE = ["sonntag", "montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag"];
+/** Will er mit diesem Satz das Wetter sehen? → {ort, tag} oder null. Braucht kein Modell, die Karte steht dann sofort da. */
+export function wetterWunsch(text, jetzt = new Date()) {
+  const t = String(text || "");
+  if (!/wetter|regnet|regnen|\bregen\b|schneit|schneien|\bschnee\b|temperatur|wie (warm|kalt|heiß)|grad (hat|haben) (es|wir)|(sonnig|sonne).*(heute|morgen)|regenschirm/i.test(t)) return null;
+  // „Merk dir …“, „schreib Max, dass es regnet“: Da geht es um etwas anderes
+  if (/\b(merk|schreib|antwort|schick|erinner|notier|trag|spiel|nachricht)/i.test(t)) return null;
+  let tag = 0;
+  if (/übermorgen/i.test(t)) tag = 2;
+  else if (/\bmorgen\b/i.test(t) && !/(heute|guten) morgen/i.test(t)) tag = 1;
+  else { const w = TAGE.findIndex((x) => new RegExp(`\\b${x}`, "i").test(t)); if (w >= 0) tag = (w - jetzt.getDay() + 7) % 7; }
+  // Die Vorhersage reicht sechs Tage
+  if (tag > 5) return null;
+  const ort = (t.match(/(?:^|\s)(?:in|für|von|bei)\s+(?!Grad|Celsius|Moment|Ordnung)([A-ZÄÖÜ][\wäöüß-]+(?:\s(?!Morgen|Heute|Übermorgen|Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag)[A-ZÄÖÜ][\wäöüß-]+)?)/) || [])[1] || "";
+  return { ort: TAGE.includes(ort.toLowerCase()) || /^(Morgen|Heute|Übermorgen|Nova|Woche|Wochenende)$/i.test(ort) ? "" : ort, tag };
+}
+
+/** Die Antwort in einem Satz, ganz ohne Modell. */
+export function kurzSatz(w, tag = 0) {
+  const t = w.tage[tag] || w.tage[0], regen = t.regen == null ? "" : `, Regenrisiko ${t.regen} Prozent`;
+  const stand = w.alt ? ` Die Werte sind von ${uhr(w.zeit)} Uhr.` : "";
+  return (tag === 0 ? `In ${w.ort} sind es gerade ${w.jetzt.grad} Grad, ${art(w.jetzt.code)[1].toLowerCase()}. Heute ${t.tief} bis ${t.hoch} Grad${regen}.`
+    : `${t.name} in ${w.ort}: ${art(t.code)[1]}, ${t.tief} bis ${t.hoch} Grad${regen}.`) + stand;
+}
+
 async function frisch(ort) {
   let o = ZUHAUSE;
   if (ort && !/^(bozen|südtirol|hier|zu ?hause|daheim)$/i.test(ort)) {

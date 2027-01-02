@@ -20,7 +20,7 @@ Danach darf der PC aus sein. Das Handy braucht Internet, und Nova muss darauf la
 ## Nova als Widget
 - Nova in der Meta-AI-App entfernen und mit demselben Brillen-Link neu hinzufügen. Erst dabei lernt die Brille das Widget kennen.
 - Auf der Brille vom Hauptbildschirm nach oben wischen, **Widgets verwalten**, **Nova** einschalten.
-- Steht Nova dort nicht, hat Meta eigene Widgets für deine Brille wahrscheinlich noch nicht freigeschaltet.
+- Steht Nova dort nicht, hat Meta das für deine Brille wahrscheinlich noch nicht freigeschaltet. Laut [Metas Hilfeseite](https://www.meta.com/help/ai-glasses/1959081394707097/) gibt es Widgets bisher nur in den USA und auf Englisch.
 
 ## Benutzen
 - **Öffnen:** Nova begrüßt dich und hört sofort zu.
@@ -38,7 +38,7 @@ Danach darf der PC aus sein. Das Handy braucht Internet, und Nova muss darauf la
 - „Hey Nova, merk dir, …“
 - „Hey Nova, was steht heute im Kalender?“
 - „Hey Nova, spiel Queen“ (Nova sieht nach und sagt dir, was wirklich läuft)
-- „Hey Nova, warum bist du so langsam?“ (nennt die gemessenen Zeiten)
+- „Hey Nova, Status“ (zeigt, welcher Weg läuft und wie lange die letzte Antwort brauchte)
 
 ## Nachrichten
 - Schreibt jemand, zeigt Nova wer und fragt, ob es öffnen soll: **„Ja“** sagen oder kneifen.
@@ -51,6 +51,7 @@ Danach darf der PC aus sein. Das Handy braucht Internet, und Nova muss darauf la
 - Server von Novas Discord-Bot. Discord-Nachrichten, die dein Handy meldet, gehen ohne PC.
 
 ## Wenn etwas nicht geht
+- **Nova ist langsam:** „Status“ sagen oder diktieren und mir den Text schicken. Läuft der schnelle Weg nicht, zeigt Nova den Grund auch kurz nach dem Öffnen von selbst.
 - **Nova findet das Handy nicht:** Nova-App am Handy öffnen, **Nova starten**.
 - **Nova schläft in der Tasche ein:** in den Akku-Einstellungen des Handys für Nova „Nicht eingeschränkt“ wählen.
 - **„Meta gibt das Mikrofon nicht frei“:** Meta-AI-App ganz schließen, Brille neu starten. Bis dahin: kneifen und diktieren.
