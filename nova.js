@@ -15,12 +15,12 @@ import { schluessel, seal, open } from "./krypto.js";
 import { foto, grund } from "./aufnahme.js";
 import { Ohr, spiele, piep, ulawEncode, auf16k, b64, unb64 } from "./freihand.js";
 import { Leitung, ROHR } from "./leitung.js";
-import { Direkt, NOVA_RX, PAUSE_MS } from "./direkt.js";
+import { Direkt, NOVA_RX, META_RX, PAUSE_MS } from "./direkt.js";
 import { Handy } from "./handy.js";
 import { wetter, wetterDa, wetterWunsch, kurzSatz, malen as wetterMalen, inWorten } from "./wetter.js";
 import { schnellFragen, wav } from "./schnell.js";
 
-const FASSUNG = "9c0aa4790764";
+const FASSUNG = "19dbb5fcbf94";
 
 const $ = (id) => document.getElementById(id);
 const augen = $("augen"), augenknopf = $("augenknopf"), untertitel = $("untertitel"), gehoertEl = $("gehoert");
@@ -315,7 +315,8 @@ function direktGehoert(text, gemeint, fertig) {
   gesagt(text);
   // Er hat ausgeredet und Nova gemeint: Ab jetzt hört das Mikrofon weg, bis Nova geantwortet hat
   if (fertig && !frei.denkt && !frei.spricht) {
-    karteAus();
+    // Nur ein echter neuer Satz räumt die Karte weg, kein Geräusch und nicht die verspätete Abschrift der Wetterfrage selbst
+    if (text && !direkt.zug?.zeigt) karteAus();
     frei.denkt = true;
     // Noch einen Moment offen lassen: Vielleicht war es nur eine Denkpause und er redet weiter
     clearTimeout(taubTimer);
@@ -406,6 +407,13 @@ function direktSpricht(an) {
   frei.spricht = true;
   ohr.taub = true;
   zustand("spricht", "Nova");
+}
+
+/** Steht das wirklich vor seinen Augen? Nova sagt nur dann „ist offen“ oder „ist da“, wenn hier true kommt. */
+async function zuSehen(el) {
+  await new Promise((f) => { requestAnimationFrame(() => requestAnimationFrame(f)); setTimeout(f, 250); });
+  const b = el.getBoundingClientRect();
+  return !document.hidden && b.width > 100 && b.height > 60 && b.top < innerHeight && b.bottom > 0;
 }
 
 let karteTimer = null;
@@ -511,6 +519,7 @@ async function direktWerkzeug(name, args, zug = {}) {
     meldungFenster(false);
     dc.filter = filter;
     discordZeigen(r);
+    if (!await zuSehen(dliste)) return "Die Ansicht ging nicht auf. Sag ihm das ehrlich.";
     return `Die Nachrichten sind jetzt im Display offen: ${r.kanaele.map((c) => sauber(`${c.server}, ${c.app || "Discord"}`, 80)).join("; ")}. Sag nur ganz kurz, dass sie offen sind, lies nichts vor.`;
   }
   if (name === "nachrichten_vorlesen") {
@@ -551,8 +560,10 @@ async function direktWerkzeug(name, args, zug = {}) {
   if (name === "wetter_zeigen") {
     try {
       const w = await wetter(args?.ort), tag = Math.max(0, Math.min(5, Math.round(Number(args?.tag) || 0)));
-      if (modus === "frei") { wetterMalen($("wetter"), w, tag); karteAn("wetter"); }
-      return inWorten(w, tag);
+      if (modus === "frei") { wetterMalen($("wetter"), w, tag); karteAn("wetter"); if (zug) zug.zeigt = true; }
+      const da = modus === "frei" && await zuSehen($("wetter"));
+      if (!da) merke("Wetterkarte nicht zu sehen");
+      return da ? inWorten(w, tag) : inWorten(w, tag).replace("ist jetzt im Display", "ist NICHT zu sehen. Behaupte das auch nicht, sag ihm einfach das Wetter");
     } catch (e) {
       return `Das Wetter ließ sich nicht holen: ${e?.name === "AbortError" ? "Der Wetterdienst antwortet nicht" : e?.message || e}. Sag ihm in einem kurzen Satz, dass die Karte gerade nicht geht. Wenn du die Google-Suche hast, such das Wetter damit und sag es ihm; sonst erfinde keine Werte.`;
     }
@@ -870,7 +881,7 @@ function schlafen(text = "") {
 /** Ein gehörter Satz über den zweiten Weg: Google schreibt ihn auf und antwortet. Nova reagiert nur, wenn „Nova“ vorkommt. */
 async function satzSchnell(samples, rate) {
   const folge = (frei.begonnen || Date.now()) < frei.folgeBis, t0 = Date.now(), nr = ++frei.zaehler;
-  const gemeint = (t) => folge || NOVA_RX.test(t || "");
+  const gemeint = (t) => !META_RX.test(t || "") && (folge || NOVA_RX.test(t || ""));
   const r = await schnell({ ton: wav(samples, rate), gemeint });
   if (nr !== frei.zaehler || frei.denkt || frei.spricht) return;
   if (r.fehler) { merke(r.fehler); return hinweis(r.fehler, 6000); }
@@ -920,6 +931,26 @@ function freiNachricht(m) {
     setTimeout(() => augen.classList.remove("horcht"), 600);
     hinweis("Ja?", 2500);
   } else if (m.typ === "gehoert") {
+    // „Hey Meta, frag Nova …“: Das übernimmt Meta AI
+    if (metaDa && META_RX.test(m.text || "")) { frei.weck.delete(m.id); return true; }
+    karteAus();
+    const t0 = frei.weck.get(m.id) || Date.now();
+    // Wetter und „Status“ beantwortet die Brille selbst: Der PC würde die Wetterkarte auf seinem eigenen Bildschirm
+    // zeigen und „ist eingeblendet“ sagen. Was er dazu noch schickt, zählt nicht mehr (weck ist gelöscht).
+    if (STATUS_RX.test(m.text || "")) { frei.weck.delete(m.id); gesagt(""); statusSagen(); return true; }
+    if (wetterWunsch(m.text)) {
+      frei.weck.delete(m.id);
+      frei.denkt = true;
+      ohr.taub = true;
+      zustand("denkt");
+      hinweis("");
+      gesagt(m.text);
+      wetterZeigen(m.text).then((w) => {
+        langsamMerken("PC (gehört), Wetter von der Brille", Date.now() - t0);
+        return freiAntwort(w?.w ? { antwort: kurzSatz(w.w, w.tag) } : { fehler: `Das Wetter ging nicht: ${w?.fehler || "unbekannter Fehler"}.` });
+      }).then(karteBald);
+      return true;
+    }
     frei.denkt = true;
     ohr.taub = true;
     zustand("denkt");
@@ -1056,7 +1087,8 @@ function bremse() {
 function statusText() {
   const l = tempoListe().slice(-1)[0];
   return [`Google: ${direkt.bereit ? direkt.modell : bremse().replace(/^Google /, "")}`, `Mikrofon: ${frei.wach ? "an" : sprechen === "diktat" ? "gibt Meta nicht frei" : "aus"}`,
-    `Handy: ${handyDa() ? "da" : "nicht da"}, PC: ${pcDa ? "da" : "nicht da"}`, l ? `Zuletzt: ${l.text}` : "", `Fassung ${FASSUNG.slice(0, 6)}`].filter(Boolean).join("\n");
+    `Handy: ${handyDa() ? "da" : "nicht da"}, PC: ${pcDa ? "da" : "nicht da"}`,
+    `Meta AI: ${metaDa ? "verknüpft" : "noch nicht freigeschaltet"}`, l ? `Zuletzt: ${l.text}` : "", `Fassung ${FASSUNG.slice(0, 6)}`].filter(Boolean).join("\n");
 }
 
 /** Zeigt den Stand groß genug zum Ablesen, bis er kneift (höchstens eine Minute). */
@@ -1426,28 +1458,96 @@ function appVorhalten() {
   navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
 }
 
-// Meta AI darf Nova fragen, solange diese App vorne ist („Hey Meta, frag Nova …“)
+// ---------- Verknüpfung mit Meta AI (WebMCP) ----------
+// „Hey Meta, frag Nova …“: Meta AI hört zu, versteht und spricht, Nova liefert Inhalt und Bild. Geht, solange Nova vorne ist.
+// Meta wartet höchstens 10 s. Aufbau nach Metas Anleitung (github.com/meta/meta-wearables-webapp, WebMCP).
+
+let metaDa = false;
+
+/** Beantwortet eine Frage von Meta AI: Nova zeigt sie an, spricht aber nicht selbst (das macht Meta AI). */
+async function metaFragen(text) {
+  if (modus === "discord") zuAugen();
+  still();
+  karteAus();
+  hinweis("");
+  gesagt(text);
+  if (STATUS_RX.test(text)) return statusSagen();
+  const nr = ++frei.zaehler, t0 = Date.now();
+  frei.denkt = true;
+  ohr.taub = true;
+  zustand("denkt");
+  let r = null, weg = "Wetter";
+  const w = await wetterZeigen(text);
+  if (w?.w) r = { antwort: kurzSatz(w.w, w.tag) };
+  if (!r && direkt.paket && !schluesselFalsch()) { weg = "Google"; r = await schnell({ text }); if (r.fehler && (handyDa() || pcDa)) { merke(r.fehler); r = null; } }
+  if (!r && handyDa()) { weg = "Handy"; r = await handy.frage({ art: "frage", text }); }
+  if (!r || (r.weg && pcDa)) { weg = "PC"; r = pcDa ? await frage({ text }) : { fehler: bremse() || "Nova erreicht gerade weder Google noch das Handy." }; }
+  if (nr !== frei.zaehler) return r.fehler || r.antwort || "";
+  langsamMerken(`Meta AI, ${weg}`, Date.now() - t0);
+  frei.denkt = false;
+  if (r.discord) { ohr.taub = false; zustand(ruhe()); discordZeigen(r.discord); return "Die Nachrichten sind offen."; }
+  zustand(r.fehler ? "fehler" : ruhe());
+  hinweis(schluss(r.fehler || r.antwort || ""), 20000);
+  karteBald();
+  // Meta AI spricht jetzt: Nova hört so lange weg
+  setTimeout(() => { if (nr === frei.zaehler) { ohr.taub = false; if (!frei.denkt && !frei.spricht) zustand(ruhe()); } }, 5000);
+  return r.fehler || r.antwort || "Erledigt.";
+}
+
+/** Dauert es zu lange, sagt Meta AI das, und Nova spricht die Antwort danach selbst. */
+async function metaAntwort(tun, ms = 8500) {
+  let spaet = false;
+  const p = Promise.resolve().then(tun).catch((e) => `Das ging nicht: ${e?.message || e}`);
+  p.then(async (a) => { if (spaet && a) { ohr.taub = true; frei.spricht = true; zustand("spricht"); await sprich(a); frei.spricht = false; ohr.taub = false; zustand(ruhe()); } });
+  const a = await Promise.race([p, new Promise((f) => setTimeout(() => f(null), ms))]);
+  if (a === null) spaet = true;
+  return JSON.stringify(a === null ? { summary: "Nova arbeitet noch daran und sagt es gleich selbst.", pending: true } : { summary: a });
+}
+
+const META_WERKZEUGE = [
+  { name: "nova_ask", description: "Ask Nova, the wearer's own personal assistant. Use this for every request that mentions Nova, and for his messages, calendar, lists, notes, memory, music or PC. Pass his request word for word in his language (usually German). Say the returned summary aloud in that language.",
+    inputSchema: { type: "object", properties: { request: { type: "string", description: "The wearer's request, word for word, without 'ask Nova'" } }, required: ["request"] },
+    tun: (a) => metaFragen(String(a.request).trim()), pruefe: (a) => (typeof a.request === "string" && a.request.trim() ? "" : "Ask the wearer what Nova should do.") },
+  { name: "nova_show_weather", description: "Show Nova's weather card on the display and get the values. Use it for weather, temperature, rain or snow while Nova is open.",
+    inputSchema: { type: "object", properties: { place: { type: "string", description: "City. Leave out if the wearer names none." }, day: { type: "integer", description: "0 today, 1 tomorrow, 2 the day after, up to 5" } } }, annotations: { readOnlyHint: true },
+    tun: (a) => metaWetter(a) },
+  { name: "nova_show_messages", description: "Open the wearer's recent messages (WhatsApp, Discord, Telegram, Instagram, SMS) on the display. Returns only who wrote, never the content.",
+    inputSchema: { type: "object", properties: { app: { type: "string", description: "For example WhatsApp or Discord. Leave out for all." }, from: { type: "string", description: "Person or group. Leave out for all." } } }, annotations: { readOnlyHint: true },
+    tun: async (a) => { still(); return (await direktWerkzeug("nachrichten_zeigen", { app: String(a.app || ""), von: String(a.from || "") }, {})).replace(/ Sag (ihm|nur) .*$/, ""); } },
+  { name: "nova_status", description: "Show on the display which connection Nova is using and how fast the last answers were. Use it when the wearer asks for Nova's status or why Nova is slow.",
+    inputSchema: { type: "object", properties: {} }, annotations: { readOnlyHint: true }, tun: async () => statusSagen() },
+];
+
+async function metaWetter(a) {
+  if (modus === "discord") zuAugen();
+  still();
+  frei.zaehler++;
+  const tag = Math.max(0, Math.min(5, Math.round(Number(a.day) || 0)));
+  const w = await wetter(String(a.place || "").trim());
+  wetterMalen($("wetter"), w, tag);
+  karteAn("wetter");
+  karteBald();
+  const satz = kurzSatz(w, tag);
+  hinweis(satz, 20000);
+  return satz;
+}
+
 function werkzeugAnmelden() {
   const mc = document.modelContext || navigator.modelContext;
   if (!mc?.registerTool) return;
-  try {
-    Promise.resolve(mc.registerTool({
-      name: "nova_fragen",
-      description: "Frag Nova, den persönlichen Assistenten des Nutzers. Nova kennt seine Nachrichten, seinen Kalender, seine Notizen und Erinnerungen. Gib die Bitte wörtlich auf Deutsch weiter.",
-      inputSchema: { type: "object", properties: { frage: { type: "string", description: "Was Nova tun oder beantworten soll" } }, required: ["frage"] },
-      async execute(args) {
-        const text = String(args?.frage || "").trim();
-        if (!text) return JSON.stringify({ error: true, message: "Keine Frage.", suggestion: "Frag, was Nova tun soll." });
-        // Meta AI wartet höchstens 10 s: länger dauert es → Antwort kommt ins Display
-        const fertig = fragen(text);
-        const zeit = new Promise((r) => setTimeout(() => r(null), 8000));
-        const a = await Promise.race([fertig, zeit]);
-        return JSON.stringify(a == null
-          ? { summary: "Nova arbeitet daran. Die Antwort kommt gleich." }
-          : { summary: a });
-      },
-    })).catch(() => {});
-  } catch {}
+  for (const { tun, pruefe, ...w } of META_WERKZEUGE) {
+    (async () => {
+      try {
+        await mc.registerTool({ ...w, execute: async (args) => {
+          const a = args && typeof args === "object" ? args : {}, problem = pruefe?.(a);
+          if (problem) return JSON.stringify({ error: true, message: "Es fehlt etwas.", suggestion: problem });
+          merke(`Meta AI: ${w.name}`);
+          return metaAntwort(() => tun(a));
+        } });
+        metaDa = true;
+      } catch (e) { merke(`Meta AI, ${w.name}: ${e?.message || e}`); }
+    })();
+  }
 }
 
 (async () => {

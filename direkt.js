@@ -30,6 +30,8 @@ const VERSUCHE = [
 ];
 const MERK = "nova-direkt-versuch2";
 // „Nova“, auch wie Googles Abschrift es manchmal schreibt (dieselbe Liste wie am PC)
+// „Hey Meta, frag Nova …“ gilt Meta AI. Die ruft Nova dann selbst (siehe META_WERKZEUGE in nova.js).
+export const META_RX = /^\W*(hey|hei|hi|he|ey|ok|okay)\W+(met+a|mehta)([^a-zäöüß]|$)/i;
 export const NOVA_RX = /(^|[^a-zäöüß])(no[vw]a[hs]?|noah|nuova|nueva|(hey|he|ei|ai|hi|hei|ey|ge|je|che|e)no[vwb]a)([^a-zäöüß]|$)/i;
 const STILL_RX = /^\W*still\b/i;
 // Nur der Name, noch keine Frage („Hey Nova“)
@@ -587,7 +589,8 @@ export class Direkt {
     const z = this.zug;
     if (z && sc.inputTranscription?.text && !z.text) {
       z.gehoert += sc.inputTranscription.text;
-      if (!z.darf && NOVA_RX.test(z.gehoert)) z.darf = true;
+      if (META_RX.test(z.gehoert)) { z.darf = false; z.verworfen = true; z.puffer = []; this.#stumm(); }
+      else if (!z.darf && NOVA_RX.test(z.gehoert)) z.darf = true;
       if (!z.verworfen) this.onGehoert(z.gehoert.trim(), z.darf, z.fertig);
     }
     if (this.nachlauf) {
@@ -637,6 +640,9 @@ export class Direkt {
     if (this.zug !== z) return;
     // Die Antwort ist schon ganz da, aber er redet vielleicht gerade weiter
     z.wartetNoch = z.darf && !z.frei && !z.verworfen && (this.#unklar() || (NUR_NAME_RX.test(z.gehoert) && !z.text && Date.now() < (z.endeAm || 0) + 900));
+    // Die Antwort ist fertig, aber die Abschrift seiner Worte fehlt noch: kurz warten, sonst ginge sie verloren
+    z.zuEndeAm = z.zuEndeAm || Date.now();
+    if (!z.darf && !z.verworfen && !z.text && !z.gehoert.trim() && Date.now() < z.zuEndeAm + 800) z.wartetNoch = true;
     if (z.wartetNoch) { setTimeout(() => this.#fertig(z), 50); return; }
     // Ohne Abschrift der Antwort (kam nicht oder zu spät): jetzt freigeben, wenn er Nova gemeint hat
     if (z.darf && !z.frei && !z.verworfen && z.puffer.length && !STILL_RX.test(z.sagt.trim())) this.#freigeben();

@@ -17,10 +17,19 @@
 
 Danach darf der PC aus sein. Das Handy braucht Internet, und Nova muss darauf laufen.
 
+## Mit Meta AI verknüpft
+- Nova auf der Brille öffnen und offen lassen.
+- „**Hey Meta**, frag Nova, wie das Wetter morgen wird.“
+- „**Hey Meta**, zeig mir mit Nova meine Nachrichten.“
+- Meta AI hört zu und spricht. Nova liefert die Antwort und zeigt die Karte.
+- Was du so fragst und was Nova antwortet, geht an Meta.
+- „Hey Nova, Status“ zeigt bei **Meta AI**, ob es verknüpft ist.
+
 ## Nova als Widget
+- Die Brille braucht Version **v131** oder neuer. Meta-AI-App: Geräte-Einstellungen, dort die Software-Version ansehen und aktualisieren.
 - Nova in der Meta-AI-App entfernen und mit demselben Brillen-Link neu hinzufügen. Erst dabei lernt die Brille das Widget kennen.
 - Auf der Brille vom Hauptbildschirm nach oben wischen, **Widgets verwalten**, **Nova** einschalten.
-- Steht Nova dort nicht, hat Meta das für deine Brille wahrscheinlich noch nicht freigeschaltet. Laut [Metas Hilfeseite](https://www.meta.com/help/ai-glasses/1959081394707097/) gibt es Widgets bisher nur in den USA und auf Englisch.
+- Steht Nova dort nicht, hat Meta das für deine Brille wahrscheinlich noch nicht freigeschaltet.
 
 ## Benutzen
 - **Öffnen:** Nova begrüßt dich und hört sofort zu.
